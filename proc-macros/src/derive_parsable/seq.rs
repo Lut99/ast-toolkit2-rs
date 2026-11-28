@@ -174,9 +174,9 @@ pub fn generate_parsable_impl_logic<A: OuterAttribute>(error_mod: &Ident, outer_
     quote! {
         // Pop whitespace first
         #[allow(unused)]
-        type Match<'a> = ::ast_toolkit2::nibble::__macros::Match<'a>;
+        type Match<'a> = ::ast_toolkit2::nibble::__private::Match<'a>;
         #[allow(unused)]
-        type Regex = ::ast_toolkit2::nibble::__macros::Regex;
+        type Regex = ::ast_toolkit2::nibble::__private::Regex;
         #whitespace_init
         #whitespace_pop
 

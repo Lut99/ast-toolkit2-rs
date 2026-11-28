@@ -78,8 +78,8 @@ macro_rules! group {
         }
         impl<'a> ::ast_toolkit2::visit::Group<'a> for $name<'a> {
             #[inline]
-            fn as_group<N: ::ast_toolkit2::tree::Node>(node: &'a N) -> Option<Self> {
-                $(if let ::std::option::Option::Some(node) = ::ast_toolkit2::tree::Node::as_t::<$ty>(node) {
+            fn as_group<N: ::ast_toolkit2::visit::Downcastable>(node: &'a N) -> Option<Self> {
+                $(if let ::std::option::Option::Some(node) = ::ast_toolkit2::visit::Downcastable::as_t::<$ty>(node) {
                     return ::std::option::Option::Some(Self::$var(node));
                 })*
                 ::std::option::Option::None
@@ -161,8 +161,8 @@ macro_rules! group_mut {
         }
         impl<'a> ::ast_toolkit2::visit::GroupMut<'a> for $name<'a> {
             #[inline]
-            fn as_group_mut<N: ::ast_toolkit2::tree::NodeMut>(node: &'a mut N) -> Option<Self> {
-                $(if let ::std::option::Option::Some(node) = ::ast_toolkit2::tree::NodeMut::as_t_mut::<$ty>(node) {
+            fn as_group_mut<N: ::ast_toolkit2::visit::DowncastableMut>(node: &'a mut N) -> Option<Self> {
+                $(if let ::std::option::Option::Some(node) = ::ast_toolkit2::visit::DowncastableMut::as_t_mut::<$ty>(node) {
                     return ::std::option::Option::Some(Self::$var(node));
                 })*
                 ::std::option::Option::None
@@ -276,7 +276,7 @@ macro_rules! visitor_impl {
 
     // Case where we inject normal match
     ({ __handle_groups($ty:ty as $ret:ty {$first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty => $handler:ident)* }, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
-        ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty as $ret {$($({$group})? $node => $handler),* }, { $({$($done_match_fn)*} => $done_handler,)* {::ast_toolkit2::tree::Node::as_t::<$first>} => $first_handler }) });
+        ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty as $ret {$($({$group})? $node => $handler),* }, { $({$($done_match_fn)*} => $done_handler,)* {::ast_toolkit2::visit::Downcastable::as_t::<$first>} => $first_handler }) });
     };
     // Case where we inject group match
     ({ __handle_groups($ty:ty as $ret:ty {{group} $first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty => $handler:ident)* }, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
@@ -422,7 +422,7 @@ macro_rules! visitor_mut_impl {
 
     // Case where we inject normal match
     ({ __handle_groups($ty:ty as $ret:ty {$first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty => $handler:ident)* }, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty as $ret {$($({$group})? $node => $handler),* }, { $({$($done_match_fn)*} => $done_handler,)* {::ast_toolkit2::tree::NodeMut::as_t_mut::<$first>} => $first_handler }) });
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty as $ret {$($({$group})? $node => $handler),* }, { $({$($done_match_fn)*} => $done_handler,)* {::ast_toolkit2::visit::DowncastableMut::as_t_mut::<$first>} => $first_handler }) });
     };
     // Case where we inject group match
     ({ __handle_groups($ty:ty as $ret:ty {{group} $first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty => $handler:ident)* }, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {

@@ -5,11 +5,8 @@
 //!   Showcases the visiting pattern.
 //
 
-use std::any::Any;
-
-use ast_toolkit2::loc::{Loc, Located};
-use ast_toolkit2::tree::{Node, NodeMut};
-use ast_toolkit2::visit::{Group, ReplaceWith as _, Visit, VisitMut, Visitor, VisitorMut};
+use ast_toolkit2::loc::Loc;
+use ast_toolkit2::visit::{Downcastable, Group, ReplaceWith as _, Visit, VisitMut, Visitor, VisitorMut};
 
 
 /***** AST *****/
@@ -18,24 +15,6 @@ enum Lit {
     String(LitString),
     Int64(LitInt64),
     Int32(LitInt32),
-}
-impl Located for Lit {
-    #[inline]
-    fn loc(&self) -> Loc {
-        match self {
-            Self::String(s) => s.loc(),
-            Self::Int64(i) => i.loc(),
-            Self::Int32(i) => i.loc(),
-        }
-    }
-}
-impl Node for Lit {
-    #[inline]
-    fn as_any(&self) -> &dyn Any { self as &dyn Any }
-}
-impl NodeMut for Lit {
-    #[inline]
-    fn as_any_mut(&mut self) -> &mut dyn Any { self as &mut dyn Any }
 }
 impl Visit for Lit {
     #[inline(always)]
@@ -65,18 +44,6 @@ struct LitString {
     value: String,
     loc:   Loc,
 }
-impl Located for LitString {
-    #[inline(always)]
-    fn loc(&self) -> Loc { self.loc }
-}
-impl Node for LitString {
-    #[inline]
-    fn as_any(&self) -> &dyn Any { self as &dyn Any }
-}
-impl NodeMut for LitString {
-    #[inline]
-    fn as_any_mut(&mut self) -> &mut dyn Any { self as &mut dyn Any }
-}
 impl Visit for LitString {
     #[inline(always)]
     fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result { visitor.visit(&self.loc) }
@@ -93,18 +60,6 @@ struct LitInt64 {
     value: u64,
     loc:   Loc,
 }
-impl Located for LitInt64 {
-    #[inline(always)]
-    fn loc(&self) -> Loc { self.loc }
-}
-impl Node for LitInt64 {
-    #[inline]
-    fn as_any(&self) -> &dyn Any { self as &dyn Any }
-}
-impl NodeMut for LitInt64 {
-    #[inline]
-    fn as_any_mut(&mut self) -> &mut dyn Any { self as &mut dyn Any }
-}
 impl Visit for LitInt64 {
     #[inline(always)]
     fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result { visitor.visit(&self.loc) }
@@ -120,18 +75,6 @@ impl VisitMut for LitInt64 {
 struct LitInt32 {
     value: u32,
     loc:   Loc,
-}
-impl Located for LitInt32 {
-    #[inline(always)]
-    fn loc(&self) -> Loc { self.loc }
-}
-impl Node for LitInt32 {
-    #[inline]
-    fn as_any(&self) -> &dyn Any { self as &dyn Any }
-}
-impl NodeMut for LitInt32 {
-    #[inline]
-    fn as_any_mut(&mut self) -> &mut dyn Any { self as &mut dyn Any }
 }
 impl Visit for LitInt32 {
     #[inline(always)]
@@ -162,7 +105,7 @@ impl<'a> LitNum<'a> {
 }
 impl<'a> Group<'a> for LitNum<'a> {
     #[inline]
-    fn as_group<N: Node>(node: &'a N) -> Option<Self> {
+    fn as_group<N: Downcastable>(node: &'a N) -> Option<Self> {
         if let Some(node) = node.as_t::<LitInt32>() {
             Some(Self::Int32(node))
         } else if let Some(node) = node.as_t::<LitInt64>() {

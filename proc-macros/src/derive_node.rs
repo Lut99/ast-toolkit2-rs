@@ -5,27 +5,14 @@
 //!   Implements the derive macro for `Node`.
 //
 
-use proc_macro2::{Span, TokenStream as TokenStream2};
+use proc_macro2::TokenStream as TokenStream2;
 use quote::quote;
 use syn::ext::IdentExt as _;
 use syn::parse::{Parse, ParseStream, Parser as _};
 use syn::punctuated::Punctuated;
-use syn::{Data, DeriveInput, Error, GenericParam, Generics, Ident, Lifetime, LitStr, Meta, Token, TypeParamBound};
+use syn::{Data, DeriveInput, Error, Ident, LitStr, Meta, Token};
 
 use crate::common::inject_trait_bound;
-
-
-/***** HELPER FUNCTIONS *****/
-fn inject_lifetime(lt: &'static str, gens: &mut Generics) {
-    let lifetime = Lifetime::new(lt, Span::call_site());
-    for param in &mut gens.params {
-        let GenericParam::Type(param) = param else { continue };
-        param.bounds.insert(0, TypeParamBound::Lifetime(lifetime.clone()))
-    }
-}
-
-
-
 
 
 /***** ITERATORS *****/
@@ -72,7 +59,6 @@ impl<I: Iterator<Item = Result<A, E>>, A: Iterator, E> Iterator for FlattenRes<I
 /// Defines struct/enum-level attributes for `#[node(...)]`.
 pub enum OuterAttr {
     Lit(LitStr),
-    NoMut,
     NonTerm,
     Term(LitStr),
 }
@@ -84,8 +70,6 @@ impl OuterAttr {
             _ => None,
         })
     }
-    #[inline]
-    fn has_no_mut(attrs: &[Self]) -> bool { attrs.into_iter().any(|a| matches!(a, Self::NoMut)) }
     #[inline]
     fn has_nonterm(attrs: &[Self]) -> bool { attrs.into_iter().any(|a| matches!(a, Self::NonTerm)) }
     #[inline]
@@ -123,8 +107,6 @@ impl Parse for OuterAttr {
         if ident == "lit" || ident == "literal" {
             input.parse::<Token![=]>()?;
             Ok(Self::Lit(input.parse()?))
-        } else if ident == "nomut" || ident == "no_mut" {
-            Ok(Self::NoMut)
         } else if ident == "nonterm" || ident == "nonterminal" {
             Ok(Self::NonTerm)
         } else if ident == "term" || ident == "terminal" {
@@ -167,27 +149,12 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
     OuterAttr::check_consistency(&attrs)?;
 
     // Generate the node mut impl
-    inject_lifetime("'static", &mut generics);
     inject_trait_bound(["ast_toolkit2", "loc", "Located"], &mut generics);
     let (impl_gen, ty_gen, where_clauses) = generics.split_for_impl();
-    let node_mut_impl = if !OuterAttr::has_no_mut(&attrs) {
-        quote! {
-            impl #impl_gen ::ast_toolkit2::tree::NodeMut for #ident #ty_gen #where_clauses {
-                #[inline(always)]
-                fn as_any_mut(&mut self) -> &mut dyn ::std::any::Any { self as &mut dyn ::std::any::Any }
-            }
-        }
-    } else {
-        TokenStream2::new()
-    };
 
     // Generate the base node impl
     // NOTE: Inherited this because we need to implement `Located`.
     Ok(quote! {
-        impl #impl_gen ::ast_toolkit2::tree::Node for #ident #ty_gen #where_clauses {
-            #[inline(always)]
-            fn as_any(&self) -> &dyn ::std::any::Any { self as &dyn ::std::any::Any }
-        }
-        #node_mut_impl
+        impl #impl_gen ::ast_toolkit2::tree::Node for #ident #ty_gen #where_clauses {}
     })
 }

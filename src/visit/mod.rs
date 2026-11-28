@@ -20,9 +20,9 @@ mod impls;
 mod replace_with;
 
 // Imports & Exports
-use std::cell::{Ref, RefMut};
+use std::any::Any;
 use std::rc::Rc;
-use std::sync::{Arc, MutexGuard, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::Arc;
 
 #[cfg(feature = "decl-macros")]
 pub use ast_toolkit2_decl_macros::{group, group_mut, visitor_impl, visitor_mut_impl};
@@ -31,11 +31,9 @@ pub use ast_toolkit2_proc_macros::{Visit, VisitMut};
 pub use composable::{Composable, Initializable};
 pub use replace_with::ReplaceWith;
 
-use crate::tree::{Node, NodeMut};
-
 /// Shorthand for including all the traits of this crate.
 pub mod prelude {
-    pub use super::{Composable, Initializable, ReplaceWith, Visit, VisitMut};
+    pub use super::{Composable, Downcastable, DowncastableMut, Group, GroupMut, Initializable, ReplaceWith, Visit, VisitMut};
 }
 
 /// Private macro stuff, like re-exports of external crates.
@@ -48,37 +46,10 @@ pub mod __private {
 
 /***** HELPER MACROS *****/
 macro_rules! visit_ptr_impl {
-    (__impl) => {
-        #[inline(always)]
-        fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result { <T as Visit>::visit(self, visitor) }
-    };
-
-    ('a, $ty:ty) => {
-        impl<'a, T: ?Sized + Visit> Visit for $ty {
-            visit_ptr_impl!(__impl);
-        }
-    };
     ($ty:ty) => {
         impl<T: ?Sized + Visit> Visit for $ty {
-            visit_ptr_impl!(__impl);
-        }
-    };
-}
-
-macro_rules! visit_mut_ptr_impl {
-    (__impl) => {
-        #[inline(always)]
-        fn visit_mut<V: VisitorMut>(&mut self, visitor: &mut V) -> V::Result { <T as VisitMut>::visit_mut(self, visitor) }
-    };
-
-    ('a, $ty:ty) => {
-        impl<'a, T: ?Sized + VisitMut> VisitMut for $ty {
-            visit_mut_ptr_impl!(__impl);
-        }
-    };
-    ($ty:ty) => {
-        impl<T: ?Sized + VisitMut> VisitMut for $ty {
-            visit_mut_ptr_impl!(__impl);
+            #[inline(always)]
+            fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result { <T as Visit>::visit(self, visitor) }
         }
     };
 }
@@ -88,6 +59,46 @@ macro_rules! visit_mut_ptr_impl {
 
 
 /***** INTERFACES *****/
+/// Allows something to be downcasted to something else.
+///
+/// You probably won't have to interact with this trait yourself if you're using the macros
+/// provided with this crate.
+pub trait Downcastable: 'static {
+    /// Returns `self` downcasted as `T` through [`Any`].
+    ///
+    /// You probably won't have to interact with this method yourself if you're using the macros
+    /// provided with this crate.
+    fn as_t<T: 'static>(&self) -> Option<&T>;
+}
+
+// Blanket impls
+impl<A: 'static> Downcastable for A {
+    #[inline(always)]
+    fn as_t<T: 'static>(&self) -> Option<&T> { (self as &dyn Any).downcast_ref::<T>() }
+}
+
+
+
+/// Allows something to be downcasted to something else, mutably.
+///
+/// You probably won't have to interact with this trait yourself if you're using the macros
+/// provided with this crate.
+pub trait DowncastableMut: 'static {
+    /// Returns `self` downcasted as `T` through [`Any`], mutably.
+    ///
+    /// You probably won't have to interact with this method yourself if you're using the macros
+    /// provided with this crate.
+    fn as_t_mut<T: 'static>(&mut self) -> Option<&mut T>;
+}
+
+// Blanket impls
+impl<A: 'static> DowncastableMut for A {
+    #[inline(always)]
+    fn as_t_mut<T: 'static>(&mut self) -> Option<&mut T> { (self as &mut dyn Any).downcast_mut::<T>() }
+}
+
+
+
 /// Marks an enum as representing a group of nodes in your AST read-only.
 ///
 /// This enum does not live in your AST itself, but instead, it can be used when e.g.
@@ -104,7 +115,7 @@ pub trait Group<'a>: Sized {
     ///
     /// # Returns
     /// A new instance of `Self` if `node` was part of it, or else [`None`].
-    fn as_group<N: Node>(node: &'a N) -> Option<Self>;
+    fn as_group<N: Downcastable>(node: &'a N) -> Option<Self>;
 }
 
 
@@ -125,7 +136,7 @@ pub trait GroupMut<'a>: Sized {
     ///
     /// # Returns
     /// A new instance of `Self` if `node` was part of it, or else [`None`].
-    fn as_group_mut<N: NodeMut>(node: &'a mut N) -> Option<Self>;
+    fn as_group_mut<N: DowncastableMut>(node: &'a mut N) -> Option<Self>;
 }
 
 
@@ -140,7 +151,7 @@ pub trait GroupMut<'a>: Sized {
 /// # Generics
 /// - `R`: Some [`Default`] and [`Composable`] type that is used to carry results of the visiting
 ///   process. A value of `()` means nothing is returned.
-pub trait Visit: Node {
+pub trait Visit: Downcastable {
     /// Visits the node "standardly", i.e., traverses its children without visiting the node
     /// itself.
     ///
@@ -157,16 +168,9 @@ pub trait Visit: Node {
 }
 
 // Pointer-like impls
-visit_ptr_impl!('a, &'a T);
-visit_ptr_impl!('a, &'a mut T);
 visit_ptr_impl!(Box<T>);
 visit_ptr_impl!(Rc<T>);
 visit_ptr_impl!(Arc<T>);
-visit_ptr_impl!('a, Ref<'a, T>);
-visit_ptr_impl!('a, RefMut<'a, T>);
-visit_ptr_impl!('a, MutexGuard<'a, T>);
-visit_ptr_impl!('a, RwLockReadGuard<'a, T>);
-visit_ptr_impl!('a, RwLockWriteGuard<'a, T>);
 
 
 
@@ -178,7 +182,7 @@ visit_ptr_impl!('a, RwLockWriteGuard<'a, T>);
 /// # Generics
 /// - `R`: Some [`Default`] and [`Composable`] type that is used to carry results of the visiting
 ///   process. A value of `()` means nothing is returned.
-pub trait VisitMut: NodeMut + Visit {
+pub trait VisitMut: DowncastableMut + Visit {
     /// Visits the node "standardly", i.e., traverses its children without visiting the node
     /// itself.
     ///
@@ -195,11 +199,10 @@ pub trait VisitMut: NodeMut + Visit {
 }
 
 // Pointer-like impls
-visit_mut_ptr_impl!('a, &'a mut T);
-visit_mut_ptr_impl!(Box<T>);
-visit_mut_ptr_impl!('a, RefMut<'a, T>);
-visit_mut_ptr_impl!('a, MutexGuard<'a, T>);
-visit_mut_ptr_impl!('a, RwLockWriteGuard<'a, T>);
+impl<T: VisitMut> VisitMut for Box<T> {
+    #[inline(always)]
+    fn visit_mut<V: VisitorMut>(&mut self, visitor: &mut V) -> V::Result { <T as VisitMut>::visit_mut(self, visitor) }
+}
 
 
 

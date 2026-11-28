@@ -77,9 +77,9 @@ pub fn handle_impl(outer_attrs: &[OuterAttr], tag: &LitStr, ident: &Ident, gens:
 
             fn parse(rem: ::ast_toolkit2::nibble::Slice<::std::primitive::u8>) -> ::std::result::Result<(Self, ::ast_toolkit2::nibble::Slice<::std::primitive::u8>), ::ast_toolkit2::nibble::error::NibbleError<Self::Formatter, Self::Error>> {
                 #[allow(unused)]
-                type Match<'a> = ::ast_toolkit2::nibble::__macros::Match<'a>;
+                type Match<'a> = ::ast_toolkit2::nibble::__private::Match<'a>;
                 #[allow(unused)]
-                type Regex = ::ast_toolkit2::nibble::__macros::Regex;
+                type Regex = ::ast_toolkit2::nibble::__private::Regex;
                 const TAG: &[::std::primitive::u8] = ::std::primitive::str::as_bytes(#tag);
 
                 #whitespace_init

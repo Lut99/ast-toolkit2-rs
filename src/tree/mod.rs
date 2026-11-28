@@ -17,7 +17,6 @@
 mod impls;
 
 // Imports & Exports
-use std::any::Any;
 use std::cell::{Ref, RefMut};
 use std::rc::Rc;
 use std::sync::{Arc, MutexGuard, RwLockReadGuard, RwLockWriteGuard};
@@ -29,17 +28,14 @@ use crate::loc::Located;
 
 /// Shorthand for including all the traits of this crate.
 pub mod prelude {
-    pub use super::{Node, NodeMut};
+    pub use super::Node;
 }
 
 
 /***** HELPER MACROS *****/
 /// Does pointer-like implementations for [`Node`].
 macro_rules! node_ptr_impl {
-    (__impl) => {
-        #[inline(always)]
-        fn as_any(&self) -> &dyn Any { <T as Node>::as_any(self) }
-    };
+    (__impl) => {};
 
     ('a, $ty:ty) => {
         impl<'a, T: ?Sized + Node> Node for $ty {
@@ -53,51 +49,13 @@ macro_rules! node_ptr_impl {
     };
 }
 
-/// Does pointer-like implementations for [`NodeMut`].
-macro_rules! node_mut_ptr_impl {
-    (__impl) => {
-        #[inline(always)]
-        fn as_any_mut(&mut self) -> &mut dyn Any { <T as NodeMut>::as_any_mut(self) }
-    };
-
-    ('a, $ty:ty) => {
-        impl<'a, T: ?Sized + NodeMut> NodeMut for $ty {
-            node_mut_ptr_impl!(__impl);
-        }
-    };
-    ($ty:ty) => {
-        impl<T: ?Sized + NodeMut> NodeMut for $ty {
-            node_mut_ptr_impl!(__impl);
-        }
-    };
-}
-
 
 
 
 
 /***** INTERFACE *****/
 /// Defines a generic node in your AST.
-///
-/// The purpose of this node is to, eventually, allow traversal using the
-/// [`Visit`](crate::visit::Visit)-trait. However, concretely, it allows you to downcast a dynamic
-/// trait object of it to a concrete object.
-pub trait Node: Located {
-    /// Returns this Node as an [`Any`].
-    ///
-    /// This will allow downcasting/upcasting later. Used internally when visiting.
-    fn as_any(&self) -> &dyn Any;
-
-    /// Convenience function that attempts to downcast `self` to `T` by going through [`Any`].
-    ///
-    /// # Generics
-    /// - `T`: The type to attempt to downcast ourself as.
-    ///
-    /// # Returns
-    /// Self downcasted if we were a supertype of `T`, or else [`None`].
-    #[inline]
-    fn as_t<T: 'static>(&self) -> Option<&T> { self.as_any().downcast_ref::<T>() }
-}
+pub trait Node: Located {}
 
 // Pointer-like impls
 node_ptr_impl!('a, &'a T);
@@ -110,35 +68,3 @@ node_ptr_impl!('a, RefMut<'a, T>);
 node_ptr_impl!('a, MutexGuard<'a, T>);
 node_ptr_impl!('a, RwLockReadGuard<'a, T>);
 node_ptr_impl!('a, RwLockWriteGuard<'a, T>);
-
-
-
-/// Defines a generic node in your AST that can be mutable.
-///
-/// The purpose of this node is to, eventually, allow traversal using the
-/// [`Visit`](crate::visit::Visit)-trait. However, concretely, it allows you to downcast a dynamic
-/// trait object of it to a concrete object.
-pub trait NodeMut: Node {
-    /// Returns this Node as a mutable [`Any`].
-    ///
-    /// This will allow downcasting/upcasting later. Used internally when visiting.
-    fn as_any_mut(&mut self) -> &mut dyn Any;
-
-    /// Convenience function that attempts to downcast `self` to `T` mutably by going through
-    /// [`Any`].
-    ///
-    /// # Generics
-    /// - `T`: The type to attempt to downcast ourself as.
-    ///
-    /// # Returns
-    /// Self downcasted if we were a supertype of `T`, or else [`None`].
-    #[inline]
-    fn as_t_mut<T: 'static>(&mut self) -> Option<&mut T> { self.as_any_mut().downcast_mut::<T>() }
-}
-
-// Pointer-like impls
-node_mut_ptr_impl!('a, &'a mut T);
-node_mut_ptr_impl!(Box<T>);
-node_mut_ptr_impl!('a, RefMut<'a, T>);
-node_mut_ptr_impl!('a, MutexGuard<'a, T>);
-node_mut_ptr_impl!('a, RwLockWriteGuard<'a, T>);

@@ -44,8 +44,6 @@ mod spec;
 pub mod test;
 
 // Imports
-#[cfg(feature = "tree")]
-use std::any::Any;
 use std::cmp::Ordering;
 use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
@@ -418,17 +416,7 @@ impl Located for Loc {
     fn loc(&self) -> Loc { *self }
 }
 #[cfg(feature = "tree")]
-impl crate::tree::Node for Loc {
-    /// Uniformity implementation for `Loc`.
-    #[inline(always)]
-    fn as_any(&self) -> &dyn Any { self as &dyn Any }
-}
-#[cfg(feature = "tree")]
-impl crate::tree::NodeMut for Loc {
-    /// Uniformity implementation for `Loc`.
-    #[inline(always)]
-    fn as_any_mut(&mut self) -> &mut dyn Any { self as &mut dyn Any }
-}
+impl crate::tree::Node for Loc {}
 #[cfg(feature = "visit")]
 impl crate::visit::Visit for Loc {
     /// Uniformity implementation for `Loc`. Does not visit anything, absolute node leaf.

@@ -1,7 +1,4 @@
-A procedural macro for automatically deriving the `Node`-, and `NodeMut`-traits.
-
-The former can be used to iterate over a node's children by read-only reference. Because we
-also sometimes want mutable access, `NodeMut` is derived in addition.
+A procedural macro for automatically deriving the `Node`-trait.
 
 # Usage
 There is three flavours to deriving your type, configurable using attributes.
@@ -43,37 +40,7 @@ assert_node::<LitInt>();
 assert_node::<Dot>();
 ```
 
-## Non-mutable implementation
-Sometimes, your type cannot iterate over its children mutably but it _can_ iterate immutably.
-For example, consider [`std::rc::Rc`].
-If that's the case, avoid deriving `NodeMut` by using the `#[node(nomut)]`-attribute:
-```ignore
-use std::rc::Rc;
-
-use ast_toolkit2::tree::{Node, NodeMut};
-
-#[derive(Node)]
-struct Mutable(Base);
-
-#[derive(Node)]
-#[node(nomut)]
-struct Immutable(Rc<Base>);
-
-#[derive(Node)]
-struct Base;
-
-
-fn assert_node<T: Node>() {}
-fn assert_node_mut<T: NodeMut>() {}
-
-assert_node::<Mutable>();
-assert_node_mut::<Mutable>();
-assert_node::<Immutable>();
-// assert_node_mut::<Immutable>();
-assert_node::<Base>();
-assert_node_mut::<Base>();
-```
-
 # A note on generics
-All generic types of your struct will require `Node` to have `Node` implemented, and `NodeMut`
-to have `NodeMut` implemented.
+All generic types of your struct will require `Located` to have `Node` implemented, as `Node`
+itself doesn't require all fields to be `Node`. However, since it is a subtrait of `Located`, it
+mirrors its generic requirements.

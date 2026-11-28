@@ -40,7 +40,7 @@ pub mod prelude {
 /// "Secret" module for re-exporting things for procedural macros.
 #[cfg(feature = "proc-macros")]
 #[doc(hidden)]
-pub mod __macros {
+pub mod __private {
     pub use regex::bytes::{Match, Regex};
 }
 

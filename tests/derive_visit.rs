@@ -5,13 +5,12 @@
 //!   Showcases the visiting pattern.
 //
 
-use ast_toolkit2::loc::{Loc, Located};
-use ast_toolkit2::tree::Node;
+use ast_toolkit2::loc::Loc;
 use ast_toolkit2::visit::{ReplaceWith as _, Visit, VisitMut, Visitor, VisitorMut, group, visitor_impl, visitor_mut_impl};
 
 
 /***** AST *****/
-#[derive(Debug, Eq, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Debug, Eq, PartialEq, Visit, VisitMut)]
 enum Lit {
     String(LitString),
     Int64(LitInt64),
@@ -20,7 +19,7 @@ enum Lit {
 
 
 
-#[derive(Debug, Eq, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Debug, Eq, PartialEq, Visit, VisitMut)]
 struct LitString {
     #[visit(skip)]
     value: String,
@@ -29,7 +28,7 @@ struct LitString {
 
 
 
-#[derive(Debug, Eq, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Debug, Eq, PartialEq, Visit, VisitMut)]
 struct LitInt64 {
     #[visit(skip)]
     value: u64,
@@ -38,7 +37,7 @@ struct LitInt64 {
 
 
 
-#[derive(Debug, Eq, Located, Node, PartialEq, Visit, VisitMut)]
+#[derive(Debug, Eq, PartialEq, Visit, VisitMut)]
 struct LitInt32 {
     #[visit(skip)]
     value: u32,
@@ -137,10 +136,6 @@ fn test_derive_visit() {
 #[test]
 fn test_derive_visit_extra() {
     #[allow(dead_code)]
-    #[derive(Node, Visit, VisitMut)]
+    #[derive(Visit, VisitMut)]
     struct Empty;
-    impl Located for Empty {
-        #[inline]
-        fn loc(&self) -> Loc { Loc::new() }
-    }
 }
