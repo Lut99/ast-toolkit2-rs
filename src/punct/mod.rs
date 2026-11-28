@@ -12,6 +12,10 @@ mod iters;
 mod loc;
 #[cfg(feature = "serde")]
 mod serde;
+#[cfg(feature = "tree")]
+mod tree;
+#[cfg(feature = "visit")]
+mod visit;
 
 // Imports
 use std::cmp::Ordering;
