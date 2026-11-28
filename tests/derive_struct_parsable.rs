@@ -16,36 +16,36 @@ use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
 /***** AST *****/
 #[derive(Debug, Eq, PartialEq, Parsable)]
-pub struct LitIntDot {
+struct LitIntDot {
     lit: LitInt,
     dot: Dot,
 }
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
-pub struct Tuple(Comma, Dot);
+struct Tuple(Comma, Dot);
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
 #[parse(expected = "a silly example")]
-pub struct FnDot {
+struct FnDot {
     fn_token: Fn,
     dot:      Dot,
 }
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
-pub struct As {
+struct As {
     #[parse(as = Comma)]
     dot: Dot,
 }
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
-pub struct Skip {
+struct Skip {
     dot:   Dot,
     #[parse(skip)]
     extra: String,
 }
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
-pub struct SkipLong {
+struct SkipLong {
     dot1:  Dot,
     dot2:  Dot,
     #[parse(skip)]
@@ -54,7 +54,7 @@ pub struct SkipLong {
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
 #[parse(as = Dot)]
-pub struct Empty;
+struct Empty;
 impl From<Dot> for Empty {
     #[inline]
     fn from(_value: Dot) -> Self { Self }
@@ -64,7 +64,7 @@ impl From<Dot> for Empty {
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
 #[parse(lit = "^[0-9]+")]
-pub struct LitInt {
+struct LitInt {
     value: u64,
     loc:   TestLoc,
 }
@@ -73,11 +73,11 @@ pub struct LitInt {
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
 #[parse(term = "fn", sep = "[A-Za-z0-9_]")]
-pub struct Fn(TestLoc);
+struct Fn(TestLoc);
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
 #[parse(term = ",", whitespace)]
-pub struct Comma(TestLoc);
+struct Comma(TestLoc);
 impl From<Dot> for Comma {
     #[inline]
     fn from(value: Dot) -> Self { Self(value.0) }
@@ -85,7 +85,7 @@ impl From<Dot> for Comma {
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
 #[node(term = ".")]
-pub struct Dot(TestLoc);
+struct Dot(TestLoc);
 impl From<Comma> for Dot {
     #[inline]
     fn from(value: Comma) -> Self { Self(value.0) }
