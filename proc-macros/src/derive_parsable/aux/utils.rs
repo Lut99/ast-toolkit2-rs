@@ -105,7 +105,7 @@ pub fn whitespace_pop_impl<A: OuterAttribute>(input: &'static str, attrs: &[A]) 
             },
             // Default to the global whitespace one
             None => quote! {
-                let whitespace_regex = &*::ast_toolkit2::nibble::convert::WHITESPACE_REGEX;
+                let whitespace_regex = &*::ast_toolkit2::nibble::macros::WHITESPACE_REGEX;
             },
         }).unwrap_or_else(TokenStream2::new);
     let whitespace_pop: TokenStream2 = if !whitespace_init.is_empty() {

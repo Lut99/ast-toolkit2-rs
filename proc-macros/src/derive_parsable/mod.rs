@@ -86,7 +86,7 @@ fn generate_try_as_impl(ident: &Ident, gens: &Generics, other: &Type) -> TokenSt
     quote! {
         impl #impl_gen ::ast_toolkit2::nibble::Parsable<::std::primitive::u8> #ty_gen for #ident #where_clause {
             type Formatter = <#other as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter;
-            type Error = ::ast_toolkit2::error::contrib::TryAsError<
+            type Error = ::ast_toolkit2::nibble::macros::TryAsError<
                 <#other as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error,
                 <#ident as ::std::convert::TryFrom>::Error,
             >;
@@ -101,10 +101,10 @@ fn generate_try_as_impl(ident: &Ident, gens: &Generics, other: &Type) -> TokenSt
                 ::std::result::Result::and_then(
                     ::std::result::Result::map_err(
                         <#other as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::parse(input),
-                        ::ast_toolkit2::error::contrib::TryAsError::Parse,
+                        ::ast_toolkit2::nibble::macros::TryAsError::Parse,
                     ),
                     |(other, rem)| ::std::result::Result::Ok((
-                        ::std::convert::TryFrom::try_from(other).map_err(::ast_toolkit2::error::contrib::TryAsError::TryFrom)?,
+                        ::std::convert::TryFrom::try_from(other).map_err(::ast_toolkit2::nibble::macros::TryAsError::TryFrom)?,
                         rem,
                     ))
                 )
