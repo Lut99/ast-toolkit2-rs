@@ -10,6 +10,7 @@ mod aux;
 mod branch;
 mod lit;
 mod seq;
+mod seq2;
 mod term;
 
 // Imports
