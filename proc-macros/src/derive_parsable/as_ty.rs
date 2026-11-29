@@ -5,14 +5,11 @@
 //!   Implements generators for parsers that first parse another type, then this type.
 //
 
-use std::borrow::Cow;
-
-use proc_macro2::{Span, TokenStream as TokenStream2};
+use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, quote};
-use syn::{Error, Ident, LitStr, Type};
+use syn::{LitStr, Type};
 
 use super::attrs::StructAttribute;
-use super::aux::{FieldInfo, StructTy};
 
 
 /***** HELPERS *****/

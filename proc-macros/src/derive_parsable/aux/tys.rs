@@ -5,9 +5,6 @@
 //!   Contains [`ToTokens]` generators for building formatter- and error type references.
 //
 
-use std::cell::Cell;
-use std::iter::Peekable;
-
 use proc_macro2::{Punct, Spacing, Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::Ident;
@@ -16,26 +13,28 @@ use super::FieldInfo;
 
 
 /***** HELPERS *****/
-struct Generator<'a, I: Iterator<Item = &'a FieldInfo>> {
-    iter: Cell<Option<(Option<&'a FieldInfo>, Peekable<I>)>>,
+struct Generator<'a> {
+    fields: &'a [FieldInfo],
     elem_fn: for<'b> fn(&'b FieldInfo, &'b mut TokenStream2),
     name_fn: fn(usize) -> String,
     use_parens_instead_of_chevrons: bool,
 }
-impl<'a, I: Iterator<Item = &'a FieldInfo>> ToTokens for Generator<'a, I> {
+impl<'a> ToTokens for Generator<'a> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
-        let (mut extra, mut iter) = self.iter.take().unwrap();
-
-        // Write the extra parameter first, if any
-        let mut total: usize = 0;
-        let mut res = TokenStream2::new();
-        if let Some(extra) = extra.take() {
-            (self.elem_fn)(extra, &mut res);
-            total += 1;
+        // If there's precisely one left, use it directly
+        let mut iter = self.fields.into_iter().filter(|f| !f.skip);
+        if let Some(only) = iter.next()
+            && iter.next().is_none()
+        {
+            (self.elem_fn)(only, tokens);
+            return;
         }
 
         // First write the first fifteen parameters, those which we can always write
-        for field in (&mut iter).take(15 - total) {
+        let mut total: usize = 0;
+        let mut res = TokenStream2::new();
+        let mut iter = self.fields.into_iter().enumerate().filter(|(_, f)| !f.skip).peekable();
+        for (_, field) in (&mut iter).take(15) {
             // Write a separating comma if we need to
             if total > 0 {
                 res.extend([Punct::new(',', Spacing::Alone)]);
@@ -47,12 +46,12 @@ impl<'a, I: Iterator<Item = &'a FieldInfo>> ToTokens for Generator<'a, I> {
         }
 
         // Check if the iterator would want to write at least _two_ more
-        if let Some(sixteenth) = iter.next() {
+        if let Some((i, sixteenth)) = iter.next() {
             res.extend([Punct::new(',', Spacing::Alone)]);
             if iter.peek().is_some() {
                 // There's two more. Recurse instead of writing the sixteenth
                 Generator {
-                    iter: Cell::new(Some((Some(sixteenth), iter))),
+                    fields: &self.fields[i..],
                     elem_fn: self.elem_fn,
                     name_fn: self.name_fn,
                     use_parens_instead_of_chevrons: self.use_parens_instead_of_chevrons,
@@ -91,13 +90,13 @@ impl<'f> SeqFmt<'f> {
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
         Generator {
-            iter: Cell::new(Some((None, self.0.into_iter().filter(|f| !f.skip).peekable()))),
+            fields: self.0,
             elem_fn: |field, tokens| {
                 let ty = field.parsed_ty();
                 tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter });
             },
             name_fn: |i| format!("SeqFormatter{i}"),
-            use_parens_instead_of_chevrons: true,
+            use_parens_instead_of_chevrons: false,
         }
     }
 
@@ -106,7 +105,7 @@ impl<'f> SeqFmt<'f> {
     #[inline(always)]
     pub fn constr(&self) -> impl ToTokens {
         Generator {
-            iter: Cell::new(Some((None, self.0.into_iter().filter(|f| !f.skip).peekable()))),
+            fields: self.0,
             elem_fn: |field, tokens| {
                 let ty = field.parsed_ty();
                 tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects() });
@@ -129,13 +128,13 @@ impl<'f> BranchFmt<'f> {
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
         Generator {
-            iter: Cell::new(Some((None, self.0.into_iter().filter(|f| !f.skip).peekable()))),
+            fields: self.0,
             elem_fn: |field, tokens| {
                 let ty = field.parsed_ty();
                 tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter });
             },
             name_fn: |i| format!("BranchFormatter{i}"),
-            use_parens_instead_of_chevrons: true,
+            use_parens_instead_of_chevrons: false,
         }
     }
 
@@ -144,7 +143,7 @@ impl<'f> BranchFmt<'f> {
     #[inline(always)]
     pub fn constr(&self) -> impl ToTokens {
         Generator {
-            iter: Cell::new(Some((None, self.0.into_iter().filter(|f| !f.skip).peekable()))),
+            fields: self.0,
             elem_fn: |field, tokens| {
                 let ty = field.parsed_ty();
                 tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects() });
@@ -167,7 +166,7 @@ impl<'f> Err<'f> {
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
         Generator {
-            iter: Cell::new(Some((None, self.0.into_iter().filter(|f| !f.skip).peekable()))),
+            fields: self.0,
             elem_fn: |field, tokens| {
                 let ty = field.parsed_ty();
                 if field.try_as {
@@ -198,6 +197,20 @@ impl<'f> Err<'f> {
         impl<'i> ToTokens for Generator<'i> {
             fn to_tokens(&self, tokens: &mut TokenStream2) {
                 let Self(ident, info, try_as_error, i, total) = self;
+
+                // Don't bother if there's only 1 left
+                if *total == 1 {
+                    if info.try_as {
+                        if *try_as_error {
+                            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TryAsError::Parse(#ident) });
+                        } else {
+                            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TryAsError::TryAs(#ident) });
+                        }
+                    } else {
+                        tokens.extend(quote! { #ident });
+                    }
+                    return;
+                }
 
                 // Do we write the inner or outer type?
                 if *total <= 16 || *i < 15 {

@@ -56,7 +56,7 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
 
             // Write the parse step
             tokens.extend(quote! {
-                let (loc, rem) = ::ast_toolkit2::nibble::macros::parse_term_kw_impl(#expects, #term, &REGEX, rem);
+                let (loc, rem) = ::ast_toolkit2::nibble::macros::parse_term_kw_impl(#expects, #term, &REGEX, rem)?;
             });
         } else {
             // Write the parse step
@@ -68,11 +68,11 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
         // Write the correct constructor
         if let Some(field) = &self.0.only_field {
             tokens.extend(quote! {
-                (Self { #field: loc }, rem)
+                (Self { #field: ::std::convert::From::from(loc) }, rem)
             });
         } else {
             tokens.extend(quote! {
-                (Self(loc), rem)
+                (Self(::std::convert::From::from(loc)), rem)
             });
         }
     }

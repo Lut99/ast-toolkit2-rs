@@ -66,11 +66,34 @@ impl<'f> ToTokens for ParseImpl<'f> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Go through all of the (unskipped) fields and generate impls for them
         let err = tys::Err(self.1);
-        for (i, field) in self.1.into_iter().enumerate().filter(|(_, f)| !f.skip) {
-            // Generate the parse block first using the parsing type
+        for (i, field) in self.1.into_iter().enumerate() {
+            // If it's skipped, generate the default instead
             let name = &field.name;
             let ty = &field.parsed_ty();
             let err_ident = Ident::new("err", name.span());
+            if field.skip {
+                tokens.extend(quote! { let #name = <#ty as ::std::default::Default>::default(); });
+                if field.as_ty.is_some() {
+                    let og_ty = &field.ty;
+                    if field.try_as {
+                        let err_constr = err.constr(&err_ident, true, i);
+                        tokens.extend(quote! {
+                            let #name: #og_ty = ::std::result::Result::map_err(
+                                ::std::convert::TryFrom::try_from(#name),
+                                #[allow(unreachable_code)]
+                                |err| ::ast_toolkit2::nibble::error::NibbleError::Error(#err_constr),
+                            )?;
+                        });
+                    } else {
+                        tokens.extend(quote! {
+                            let #name: #og_ty = ::std::convert::From::from(#name);
+                        });
+                    }
+                }
+                continue;
+            }
+
+            // Generate the parse block first using the parsing type
             let err_constr = err.constr(&err_ident, false, i);
             tokens.extend(quote! {
                 let (#name, rem) = ::ast_toolkit2::nibble::error::ResultExt::map_nerr(
@@ -78,20 +101,26 @@ impl<'f> ToTokens for ParseImpl<'f> {
                         <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::parse(rem),
                         |_| <Self as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects()
                     ),
+                    #[allow(unreachable_code)]
                     |err| #err_constr,
                 )?;
             });
 
             // If the parsed type was a different type than the field type, run a conversion
             if field.as_ty.is_some() {
+                let og_ty = &field.ty;
                 if field.try_as {
                     let err_constr = err.constr(&err_ident, true, i);
                     tokens.extend(quote! {
-                        let #name: #ty = ::ast_toolkit2::nibble::error::ResultExt::map_nerr(::std::convert::TryFrom::try_from(#name), |err| #err_constr)?;
+                        let #name: #og_ty = ::std::result::Result::map_err(
+                            ::std::convert::TryFrom::try_from(#name),
+                            #[allow(unreachable_code)]
+                            |err| ::ast_toolkit2::nibble::error::NibbleError::Error(#err_constr),
+                        )?;
                     });
                 } else {
                     tokens.extend(quote! {
-                        let #name: #ty = ::std::convert::From::from(#name);
+                        let #name: #og_ty = ::std::convert::From::from(#name);
                     });
                 }
             }

@@ -122,54 +122,44 @@ pub fn parse_lit_impl<'s>(
 
 /***** FORMATTERS *****/
 macro_rules! seq_fmt_impl {
-    /* Private methods */
-    (__rev($fi:literal $(,$i:literal)*) -> ($($bck:literal),*)) => {
-        seq_fmt_impl!(__rev($($i),*) -> ($fi $(,$bck)*));
-    };
-    (__rev() -> ($($bck:literal),*)) => {
-        seq_fmt_impl!(__impl($($bck),*));
-    };
-
-
     /* Impl */
-    (__impl($no:literal $(,$rem:literal)*)) => {
+    (__impl($no:literal $(, $rem:literal)+)($($prev:literal),*)) => {
         // Do everything first
         ::paste::paste! {
-            #[doc = concat!("Defines an formatter for generating an expects-string for a sequence of ", stringify!($no), " parser(s).")]
+            #[doc = concat!("Defines a formatter for a sequence of ", stringify!($no), " parsers.")]
             #[derive(Debug, Eq, PartialEq)]
-            pub struct [<SeqFormatter $no>]<[<F $no>] $(,[<F $rem>])*> (
-                #[doc = concat!("The expects-string for the formatter of the parser at position ", stringify!($no), ".")]
-                [<F $no>],
+            pub struct [<SeqFormatter $no>]<$([<F $prev>],)* [<F $no>]>(
                 $(
-                    #[doc = concat!("The expects-string for the formatter of the parser at position ", stringify!($rem), ".")]
-                    [<F $rem>],
+                    #[doc = concat!("Formatter for parser at position ", stringify!($prev), ".")]
+                    pub [<F $prev>],
                 )*
+                #[doc = concat!("Formatter for parser at position ", stringify!($no), ".")]
+                pub [<F $no>],
             );
 
             // Traits
-            impl<[<F $no>]: Display $(,[<F $rem>]: Display)*> Display for [<SeqFormatter $no>]<[<F $no>] $(,[<F $rem>])*> {
+            impl<$([<F $prev>]: Display,)* [<F $no>]: Display> Display for [<SeqFormatter $no>]<$([<F $prev>],)* [<F $no>]> {
                 #[inline]
                 fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
-                    let Self([<f $no>] $(,[<f $rem>])*) = self;
-                    Display::fmt([<f $no>], f)?;
+                    let Self($([<f $prev>],)* [<f $no>]) = self;
                     $(
-                        write!(f, ", then ")?;
-                        Display::fmt([<f $rem>], f)?;
+                        Display::fmt([<f $prev>], f)?;
+                        ::std::write!(f, ", then ")?;
                     )*
-                    Ok(())
+                    Display::fmt([<f $no>], f)
                 }
             }
         }
 
         // Then do one level less
-        seq_fmt_impl!(__impl($($rem),*));
+        seq_fmt_impl!(__impl($($rem),*)($($prev,)* $no));
     };
-    (__impl()) => {};
+    (__impl($last:literal)($($prev:literal),*)) => {};
 
 
     /* Public interface */
     ($($i:literal),* $(,)?) => {
-        seq_fmt_impl!(__rev($($i),*) -> ());
+        seq_fmt_impl!(__impl($($i),*)());
     };
 }
 seq_fmt_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
@@ -177,54 +167,44 @@ seq_fmt_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
 
 
 macro_rules! branch_fmt_impl {
-    /* Private methods */
-    (__rev($fi:literal $(,$i:literal)*) -> ($($bck:literal),*)) => {
-        branch_fmt_impl!(__rev($($i),*) -> ($fi $(,$bck)*));
-    };
-    (__rev() -> ($($bck:literal),*)) => {
-        branch_fmt_impl!(__impl($($bck),*));
-    };
-
-
     /* Impl */
-    (__impl($no:literal $(,$rem:literal)*)) => {
+    (__impl($no:literal $(, $rem:literal)+)($($prev:literal),*)) => {
         // Do everything first
         ::paste::paste! {
-            #[doc = concat!("Defines an formatter for generating an expects-string for a branch of ", stringify!($no), " parser(s).")]
+            #[doc = concat!("Defines a formatter for a branch of ", stringify!($no), " parsers.")]
             #[derive(Debug, Eq, PartialEq)]
-            pub struct [<BranchFormatter $no>]<[<F $no>] $(,[<F $rem>])*> (
-                #[doc = concat!("The expects-string for the formatter of the parser at branch ", stringify!($no), ".")]
-                [<F $no>],
+            pub struct [<BranchFormatter $no>]<$([<F $prev>],)* [<F $no>]>(
                 $(
-                    #[doc = concat!("The expects-string for the formatter of the parser at branch ", stringify!($rem), ".")]
-                    [<F $rem>],
+                    #[doc = concat!("Formatter for parser at branch ", stringify!($prev), ".")]
+                    pub [<F $prev>],
                 )*
+                #[doc = concat!("Formatter for parser at branch ", stringify!($no), ".")]
+                pub [<F $no>],
             );
 
             // Traits
-            impl<[<F $no>]: Display $(,[<F $rem>]: Display)*> Display for [<BranchFormatter $no>]<[<F $no>] $(,[<F $rem>])*> {
+            impl<$([<F $prev>]: Display,)* [<F $no>]: Display> Display for [<BranchFormatter $no>]<$([<F $prev>],)* [<F $no>]> {
                 #[inline]
                 fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
-                    let Self([<f $no>] $(,[<f $rem>])*) = self;
-                    Display::fmt([<f $no>], f)?;
+                    let Self($([<f $prev>],)* [<f $no>]) = self;
                     $(
-                        write!(f, ", or ")?;
-                        Display::fmt([<f $rem>], f)?;
+                        Display::fmt([<f $prev>], f)?;
+                        ::std::write!(f, ", then ")?;
                     )*
-                    Ok(())
+                    Display::fmt([<f $no>], f)
                 }
             }
         }
 
         // Then do one level less
-        branch_fmt_impl!(__impl($($rem),*));
+        branch_fmt_impl!(__impl($($rem),*)($($prev,)* $no));
     };
-    (__impl()) => {};
+    (__impl($last:literal)($($prev:literal),*)) => {};
 
 
     /* Public interface */
     ($($i:literal),* $(,)?) => {
-        branch_fmt_impl!(__rev($($i),*) -> ());
+        branch_fmt_impl!(__impl($($i),*)());
     };
 }
 branch_fmt_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
@@ -268,61 +248,51 @@ impl<E1: error::Error, E2: error::Error> error::Error for TryAsError<E1, E2> {
 
 
 macro_rules! error_impl {
-    /* Private methods */
-    // Swap until...
-    (__rev($fi:literal $(, $i:literal)*) -> ($($rev:literal),*)) => {
-        error_impl!(__rev($($i),*) -> ($fi $(,$rev)*));
-    };
-    (__rev() -> ($($rev:literal),*)) => {
-        error_impl!(__impl($($rev),*));
-    };
-
-
     /* Impl */
-    (__impl($fi:literal $(, $i:literal)*)) => {
+    (__impl($no:literal $(, $rem:literal)+)($($prev:literal),*)) => {
         // Do everything first
         ::paste::paste! {
-            #[doc = concat!("Defines an error for parsing a sequence or branch of ", stringify!($fi), " parser(s).")]
+            #[doc = concat!("Defines an error for parsing a sequence or branch of ", stringify!($no), " parsers.")]
             #[derive(Debug, Eq, PartialEq)]
-            pub enum [<Error $fi>]<[<E $fi>] $(, [<E $i>])*> {
-                #[doc = concat!("Parser at position ", stringify!($fi), " failed.")]
-                [<Parser $fi>]([<E $fi>]),
+            pub enum [<Error $no>]<$([<E $prev>],)* [<E $no>]> {
                 $(
-                    #[doc = concat!("Parser at position ", stringify!($i), " failed.")]
-                    [<Parser $i>]([<E $i>]),
+                    #[doc = concat!("Parser at position ", stringify!($prev), " failed.")]
+                    [<Parser $prev>]([<E $prev>]),
                 )*
+                #[doc = concat!("Parser at position ", stringify!($no), " failed.")]
+                [<Parser $no>]([<E $no>]),
             }
 
             // Traits
-            impl<[<E $fi>]: Display $(,[<E $i>]: Display)*> Display for [<Error $fi>]<[<E $fi>] $(, [<E $i>])*> {
+            impl<$([<E $prev>]: Display,)* [<E $no>]: Display> Display for [<Error $no>]<$([<E $prev>],)* [<E $no>]> {
                 #[inline]
                 fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
                     match self {
-                        Self::[<Parser $fi>](err) => Display::fmt(err, f),
-                        $(Self::[<Parser $i>](err) => Display::fmt(err, f),)*
+                        $(Self::[<Parser $prev>](err) => Display::fmt(err, f),)*
+                        Self::[<Parser $no>](err) => Display::fmt(err, f),
                     }
                 }
             }
-            impl<[<E $fi>]: error::Error $(,[<E $i>]: error::Error)*> error::Error for [<Error $fi>]<[<E $fi>] $(, [<E $i>])*> {
+            impl<$([<E $prev>]: error::Error,)* [<E $no>]: error::Error> error::Error for [<Error $no>]<$([<E $prev>],)* [<E $no>]> {
                 #[inline]
                 fn source(&self) -> Option<&(dyn 'static + error::Error)> {
                     match self {
-                        Self::[<Parser $fi>](err) => err.source(),
-                        $(Self::[<Parser $i>](err) => err.source(),)*
+                        $(Self::[<Parser $prev>](err) => err.source(),)*
+                        Self::[<Parser $no>](err) => err.source(),
                     }
                 }
             }
         }
 
         // Then do one level less
-        error_impl!(__impl($($i),*));
+        error_impl!(__impl($($rem),*)($($prev,)* $no));
     };
-    (__impl()) => {};
+    (__impl($last:literal)($($prev:literal),*)) => {};
 
 
     /* Public interface */
     ($($i:literal),* $(,)?) => {
-        error_impl!(__rev($($i),*) -> ());
+        error_impl!(__impl($($i),*)());
     };
 }
 error_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);

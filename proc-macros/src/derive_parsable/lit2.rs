@@ -56,7 +56,11 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
         // Write the parse step
         let expects = self.0.expects.as_ref();
         tokens.extend(quote! {
-            let ((value, loc), rem) = ::ast_toolkit2::nibble::macros::parse_lit_impl(#expects, &REGEX, rem)?;
+            let ((value, loc), rem) = ::ast_toolkit2::nibble::error::ResultExt::map_nerr(
+                ::ast_toolkit2::nibble::macros::parse_lit_impl(#expects, &REGEX, rem),
+                #[allow(unreachable_code)]
+                |_| ::std::unreachable!(),
+            )?;
         });
 
         // Write the conversion
@@ -71,11 +75,11 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
         // Then write the appropriate `Self` builder
         if let Some((value_field, loc_field)) = self.0.fields {
             tokens.extend(quote! {
-                (Self { #value_field: value, #loc_field: loc }, rem)
+                (Self { #value_field: value, #loc_field: ::std::convert::From::from(loc) }, rem)
             });
         } else {
             tokens.extend(quote! {
-                (Self(value, loc), rem)
+                (Self(value, ::std::convert::From::from(loc)), rem)
             });
         }
     }
@@ -105,8 +109,9 @@ impl<'f> LitImpl<'f> {
     #[inline]
     pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Option<Self>, Error> {
         if let Some(regex) = A::has_lit(attrs) {
-            let expects =
-                A::has_expects(attrs).map(Cow::Borrowed).unwrap_or_else(|| Cow::Owned(LitStr::new(&format!("{:?}", regex.value()), regex.span())));
+            let expects = A::has_expects(attrs)
+                .map(Cow::Borrowed)
+                .unwrap_or_else(|| Cow::Owned(LitStr::new(&format!("a literal matching the regex {:?}", regex.value()), regex.span())));
             let fs = if fields.len() == 2 {
                 if matches!(struct_ty, StructTy::Named) {
                     let mut iter = fields.iter();

@@ -19,12 +19,48 @@ mod term;
 mod term2;
 
 // Imports
-use attrs::{OuterAttr, parse_parse_attrs};
+use attrs::{OuterAttr, StructAttribute as _, parse_parse_attrs};
 use aux::{FieldInfo, StructTy, inject_parsable_bound};
 use proc_macro2::TokenStream as TokenStream2;
-use quote::quote;
+use quote::{ToTokens, quote};
 use struct2::StructImpl;
-use syn::{Data, DataUnion, DeriveInput, Error};
+use syn::{Data, DataUnion, DeriveInput, Error, LitStr};
+
+
+/***** HELPERS *****/
+struct Whitespace<'a>(Option<&'a Option<LitStr>>);
+impl<'a> ToTokens for Whitespace<'a> {
+    #[inline]
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        let Some(regex) = self.0 else { return };
+
+        // Either do it with regex generation, or with the global one
+        if let Some(regex) = regex {
+            tokens.extend(quote! {
+                static WHITESPACE_REGEX: ::std::sync::LazyLock<::ast_toolkit2::nibble::macros::Regex> = ::std::sync::LazyLock::new(|| {
+                    ::std::result::Result::unwrap(::ast_toolkit2::nibble::macros::Regex::new(#regex))
+                });
+                let whitespace_regex = &*WHITESPACE_REGEX;
+            })
+        } else {
+            tokens.extend(quote! {
+                let whitespace_regex = &*::ast_toolkit2::nibble::macros::WHITESPACE_REGEX;
+            });
+        }
+
+        // Then run the match
+        tokens.extend(quote! {
+            let rem = if let Some(m) = ::ast_toolkit2::nibble::macros::Regex::find(whitespace_regex, ::ast_toolkit2::nibble::Slice::as_slice(&rem)) {
+                ::ast_toolkit2::nibble::Slice::slice(rem, ::ast_toolkit2::nibble::macros::Match::end(&m)..)
+            } else {
+                rem
+            };
+        });
+    }
+}
+
+
+
 
 
 /***** LIBRARY *****/
@@ -52,6 +88,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             let err_ty = struct_impl.err_ty();
             let fmt_ty = struct_impl.fmt_ty();
             let expects_impl = struct_impl.expects_impl();
+            let whitespace_impl = Whitespace(OuterAttr::has_whitespace(&attrs));
             let parse_impl = struct_impl.parse_impl();
             Ok(quote! {
                 impl #impl_gen ::ast_toolkit2::nibble::Parsable<::std::primitive::u8> for #ident #ty_gen #where_bounds {
@@ -63,6 +100,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
 
                     #[inline]
                     fn parse(rem: ::ast_toolkit2::nibble::Slice<::std::primitive::u8>) -> ::std::result::Result<(Self, ::ast_toolkit2::nibble::Slice<::std::primitive::u8>), ::ast_toolkit2::nibble::error::NibbleError<Self::Formatter, Self::Error>> {
+                        #whitespace_impl
                         ::std::result::Result::Ok({ #parse_impl })
                     }
                 }

@@ -41,7 +41,7 @@ pub trait ResultExt<T, F, E> {
     ///
     /// # Returns
     /// An equivalent error but with a mapped `F`.
-    fn map_fmt<F2, E2: From<E>>(self, map: impl FnOnce(F) -> F2) -> Result<T, NibbleError<F2, E2>>;
+    fn map_fmt<F2>(self, map: impl FnOnce(F) -> F2) -> Result<T, NibbleError<F2, E>>;
 
     /// Allows one to call [`NibbleError::map_err()`] through a [`Result`].
     ///
@@ -50,7 +50,7 @@ pub trait ResultExt<T, F, E> {
     ///
     /// # Returns
     /// An equivalent error but with a mapped `E`.
-    fn map_nerr<F2: From<F>, E2>(self, map: impl FnOnce(E) -> E2) -> Result<T, NibbleError<F2, E2>>;
+    fn map_nerr<E2>(self, map: impl FnOnce(E) -> E2) -> Result<T, NibbleError<F, E2>>;
 }
 impl<T, F, E> ResultExt<T, F, E> for Result<T, NibbleError<F, E>> {
     #[inline]
@@ -81,7 +81,7 @@ impl<T, F, E> ResultExt<T, F, E> for Result<T, NibbleError<F, E>> {
     }
 
     #[inline]
-    fn map_fmt<F2, E2: From<E>>(self, map: impl FnOnce(F) -> F2) -> Result<T, NibbleError<F2, E2>> {
+    fn map_fmt<F2>(self, map: impl FnOnce(F) -> F2) -> Result<T, NibbleError<F2, E>> {
         match self {
             Ok(res) => Ok(res),
             Err(err) => Err(err.map_fmt(map)),
@@ -89,7 +89,7 @@ impl<T, F, E> ResultExt<T, F, E> for Result<T, NibbleError<F, E>> {
     }
 
     #[inline]
-    fn map_nerr<F2: From<F>, E2>(self, map: impl FnOnce(E) -> E2) -> Result<T, NibbleError<F2, E2>> {
+    fn map_nerr<E2>(self, map: impl FnOnce(E) -> E2) -> Result<T, NibbleError<F, E2>> {
         match self {
             Ok(res) => Ok(res),
             Err(err) => Err(err.map_nerr(map)),

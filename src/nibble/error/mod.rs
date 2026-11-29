@@ -143,11 +143,11 @@ impl<F, E> NibbleError<F, E> {
     ///
     /// Note that `E` is also implicitly converted with its [`From`]-implementation!
     #[inline]
-    pub fn map_fmt<F2, E2: From<E>>(self, map: impl FnOnce(F) -> F2) -> NibbleError<F2, E2> {
+    pub fn map_fmt<F2>(self, map: impl FnOnce(F) -> F2) -> NibbleError<F2, E> {
         match self {
             Self::Unmatched(fmt, loc) => NibbleError::Unmatched(map(fmt), loc),
             Self::NotEnough(fmt, needed, loc) => NibbleError::NotEnough(map(fmt), needed, loc),
-            Self::Error(err) => NibbleError::Error(err.into()),
+            Self::Error(err) => NibbleError::Error(err),
         }
     }
 
@@ -163,10 +163,10 @@ impl<F, E> NibbleError<F, E> {
     ///
     /// Note that `F` is also implicitly converted with its [`From`]-implementation!
     #[inline]
-    pub fn map_nerr<F2: From<F>, E2>(self, map: impl FnOnce(E) -> E2) -> NibbleError<F2, E2> {
+    pub fn map_nerr<E2>(self, map: impl FnOnce(E) -> E2) -> NibbleError<F, E2> {
         match self {
-            Self::Unmatched(fmt, loc) => NibbleError::Unmatched(fmt.into(), loc),
-            Self::NotEnough(fmt, needed, loc) => NibbleError::NotEnough(fmt.into(), needed, loc),
+            Self::Unmatched(fmt, loc) => NibbleError::Unmatched(fmt, loc),
+            Self::NotEnough(fmt, needed, loc) => NibbleError::NotEnough(fmt, needed, loc),
             Self::Error(err) => NibbleError::Error(map(err)),
         }
     }
