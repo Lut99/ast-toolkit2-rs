@@ -225,3 +225,10 @@ convert_sint_impl!(i128);
 convert_sint_impl!(isize);
 convert_float_impl!(f32);
 convert_float_impl!(f64);
+
+impl Convert for String {
+    type Error = std::string::FromUtf8Error;
+
+    #[inline(always)]
+    fn try_parse(slice: &[u8]) -> Result<Self, Self::Error> { String::from_utf8(slice.into()) }
+}
