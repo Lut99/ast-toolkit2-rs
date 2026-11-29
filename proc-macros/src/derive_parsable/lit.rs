@@ -10,8 +10,8 @@ use quote::{ToTokens, quote};
 use syn::spanned::Spanned as _;
 use syn::{Error, Fields, Generics, Ident, LitStr, Type};
 
+use super::attrs::{OuterAttr, StructAttribute as _};
 use super::aux::whitespace_pop_impl;
-use super::{OuterAttr, OuterAttribute as _};
 
 
 /***** LIBRARY *****/
@@ -55,8 +55,8 @@ pub fn handle_impl(outer_attrs: &[OuterAttr], regex: &LitStr, ident: &Ident, gen
             fn expects() -> Self::Formatter { #expects }
 
             fn parse(input: ::ast_toolkit2::nibble::Slice<::std::primitive::u8>) -> ::std::result::Result<(Self, ::ast_toolkit2::nibble::Slice<::std::primitive::u8>), ::ast_toolkit2::nibble::error::NibbleError<Self::Formatter, Self::Error>> {
-                type Match<'h> = ::ast_toolkit2::nibble::__private::Match<'h>;
-                type Regex = ::ast_toolkit2::nibble::__private::Regex;
+                type Match<'h> = ::ast_toolkit2::nibble::macros::Match<'h>;
+                type Regex = ::ast_toolkit2::nibble::macros::Regex;
 
                 // Pope whitespace first
                 #whitespace_init

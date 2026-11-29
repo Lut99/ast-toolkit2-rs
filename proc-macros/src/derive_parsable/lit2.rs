@@ -1,0 +1,148 @@
+//  LITERAL v2.rs
+//    by Lut99
+//
+//  Description:
+//!   An improved version of `Parsable` generation for literals.
+//
+
+use std::borrow::Cow;
+
+use proc_macro2::{Span, TokenStream as TokenStream2};
+use quote::{ToTokens, quote};
+use syn::{Error, Ident, LitStr, Type};
+
+use super::attrs::StructAttribute;
+use super::aux::{FieldInfo, StructTy};
+
+
+/***** SUBDIVISIONS *****/
+/// Generates the formatter type for [`LitImpl`].
+pub struct FmtTyImpl;
+impl ToTokens for FmtTyImpl {
+    #[inline]
+    fn to_tokens(&self, tokens: &mut TokenStream2) { tokens.extend(quote! { &'static ::std::primitive::str }); }
+}
+
+/// Generates the error type for [`LitImpl`].
+pub struct ErrTyImpl<'f>(&'f Type);
+impl<'f> ToTokens for ErrTyImpl<'f> {
+    #[inline]
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        let ty = self.0;
+        tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::convert::Convert>::Error });
+    }
+}
+
+
+
+/// Generates the formatter constructor for [`LitImpl`].
+pub struct ExpectsImpl<'a>(&'a LitStr);
+impl<'a> ToTokens for ExpectsImpl<'a> {
+    #[inline(always)]
+    fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.to_tokens(tokens) }
+}
+
+/// Generates the parser implementation for [`LitImpl`].
+pub struct ParseImpl<'a, 'f>(&'a LitImpl<'f>);
+impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
+    #[inline(always)]
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        // Write the regex first
+        let regex = self.0.regex;
+        tokens.extend(quote! {
+            static REGEX: ::std::sync::LazyLock<::ast_toolkit2::nibble::macros::Regex> = ::std::sync::LazyLock::new(|| ::std::result::Result::unwrap(::ast_toolkit2::nibble::macros::Regex::new(#regex)));
+        });
+
+        // Write the parse step
+        let expects = self.0.expects.as_ref();
+        tokens.extend(quote! {
+            let ((value, loc), rem) = ::ast_toolkit2::nibble::macros::parse_lit_impl(#expects, &REGEX, rem)?;
+        });
+
+        // Write the conversion
+        let ty = self.0.ty;
+        tokens.extend(quote! {
+            let value = ::std::result::Result::map_err(
+                <#ty as ::ast_toolkit2::nibble::convert::Convert>::try_parse(value),
+                ::ast_toolkit2::nibble::error::NibbleError::Error
+            )?;
+        });
+
+        // Then write the appropriate `Self` builder
+        if let Some((value_field, loc_field)) = self.0.fields {
+            tokens.extend(quote! {
+                (Self { #value_field: value, #loc_field: loc }, rem)
+            });
+        } else {
+            tokens.extend(quote! {
+                (Self(value, loc), rem)
+            });
+        }
+    }
+}
+
+
+
+
+
+/***** LIBRARY *****/
+/// Helper struct for generating terminal parsers.
+pub struct LitImpl<'f> {
+    expects: Cow<'f, LitStr>,
+    regex:   &'f LitStr,
+    ty:      &'f Type,
+    fields:  Option<(&'f Ident, &'f Ident)>,
+}
+
+// Constructors
+impl<'f> LitImpl<'f> {
+    /// Constructor for a LitImpl.
+    ///
+    /// # Arguments
+    /// - `attrs`: The set of [`OuterAttr`]ibutes to scan and decide if we need to build a
+    ///   LitImpl.
+    /// - `fields`: The set of [`Fields`] of the variant/struct to generate for.
+    #[inline]
+    pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Option<Self>, Error> {
+        if let Some(regex) = A::has_lit(attrs) {
+            let expects =
+                A::has_expects(attrs).map(Cow::Borrowed).unwrap_or_else(|| Cow::Owned(LitStr::new(&format!("{:?}", regex.value()), regex.span())));
+            let fs = if fields.len() == 2 {
+                if matches!(struct_ty, StructTy::Named) {
+                    let mut iter = fields.iter();
+                    Some((&iter.next().unwrap().name, &iter.next().unwrap().name))
+                } else {
+                    None
+                }
+            } else {
+                return Err(Error::new(Span::call_site(), "A literal must have exactly two fields"));
+            };
+            let ty = &fields[0].ty;
+            Ok(Some(Self { expects, regex, ty, fields: fs }))
+        } else {
+            Ok(None)
+        }
+    }
+}
+
+// Subdivisions - Types
+impl<'f> LitImpl<'f> {
+    /// Generates the type of the formatter for this LitImpl.
+    #[inline(always)]
+    pub const fn fmt_ty(&self) -> FmtTyImpl { FmtTyImpl }
+
+    /// The type of the error for this implementation.
+    #[inline(always)]
+    pub const fn err_ty(&self) -> ErrTyImpl<'f> { ErrTyImpl(self.ty) }
+}
+
+// Subdivisions - Impls
+impl<'f> LitImpl<'f> {
+    /// Generates the `expects()`-impl for this LitImpl.
+    #[inline(always)]
+    pub fn expects_impl(&self) -> ExpectsImpl<'_> { ExpectsImpl(self.expects.as_ref()) }
+
+    /// Generates the `parse()`-impl for this LitImpl.
+    #[inline(always)]
+    pub const fn parse_impl(&self) -> ParseImpl<'_, 'f> { ParseImpl(self) }
+}

@@ -12,14 +12,15 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned as _;
 use syn::{Error, Field, Fields, Generics, Ident, Token, Type, Visibility};
 
+use super::attrs::{FieldAttr, OuterAttr, StructAttribute};
 use super::aux::{Err, ErrInfo, Fmt, FmtInfo, identity_path, inject_parsable_bound, whitespace_pop_impl};
-use super::{FieldAttr, OuterAttr, OuterAttribute, parse_parse_attrs};
+use super::parse_parse_attrs;
 
 
 /***** HELPER FUNCTIONS *****/
-pub fn cook_up_error_mod_name<A: OuterAttribute>(attrs: &[A], ident: &Ident) -> Ident {
+pub fn cook_up_error_mod_name<A: StructAttribute>(attrs: &[A], ident: &Ident) -> Ident {
     // Check: did the user tell us?
-    if let Some(name) = OuterAttribute::has_mod(attrs) {
+    if let Some(name) = A::has_mod(attrs) {
         return name.clone();
     }
 
@@ -124,7 +125,7 @@ pub fn generate_mod_impl(error_mod: &Ident, vis: &Visibility, ident: &Ident, fmt
 }
 
 /// Generates an implementation for the module, i.e., auxillary types.
-pub fn generate_parsable_impl_logic<A: OuterAttribute>(error_mod: &Ident, outer_attrs: &[A], fields: &[FieldInfo], err: &Err) -> TokenStream2 {
+pub fn generate_parsable_impl_logic<A: StructAttribute>(error_mod: &Ident, outer_attrs: &[A], fields: &[FieldInfo], err: &Err) -> TokenStream2 {
     let error_mod_path = identity_path(error_mod.clone());
     let (whitespace_init, whitespace_pop) = whitespace_pop_impl("rem", outer_attrs);
 
@@ -174,9 +175,9 @@ pub fn generate_parsable_impl_logic<A: OuterAttribute>(error_mod: &Ident, outer_
     quote! {
         // Pop whitespace first
         #[allow(unused)]
-        type Match<'a> = ::ast_toolkit2::nibble::__private::Match<'a>;
+        type Match<'a> = ::ast_toolkit2::nibble::macros::Match<'a>;
         #[allow(unused)]
-        type Regex = ::ast_toolkit2::nibble::__private::Regex;
+        type Regex = ::ast_toolkit2::nibble::macros::Regex;
         #whitespace_init
         #whitespace_pop
 

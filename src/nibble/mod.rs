@@ -39,13 +39,6 @@ pub mod prelude {
     pub use super::{Parsable, Slice};
 }
 
-/// "Secret" module for re-exporting things for procedural macros.
-#[cfg(feature = "proc-macros")]
-#[doc(hidden)]
-pub mod __private {
-    pub use regex::bytes::{Match, Regex};
-}
-
 
 /***** LIBRARY *****/
 /// The main trait of the nibble library: defines that a node is parsable.

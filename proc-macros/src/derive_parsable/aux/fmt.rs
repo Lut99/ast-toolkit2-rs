@@ -10,7 +10,7 @@ use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::{Generics, LitInt, LitStr, Path, Type};
 
-use super::super::OuterAttribute;
+use super::super::attrs::StructAttribute;
 
 
 /***** GENERATORS *****/
@@ -204,7 +204,7 @@ impl<'a> Fmt<'a> {
     /// # Returns
     /// A new Fmt that can be used to generate a Formatter implementation and every reference to
     /// it.
-    pub fn new<'o: 'a, 'p: 'a, 'g: 'a, A: OuterAttribute>(
+    pub fn new<'o: 'a, 'p: 'a, 'g: 'a, A: StructAttribute>(
         conn: &'static str,
         attrs: &'o [A],
         path: &'p Path,
@@ -212,7 +212,7 @@ impl<'a> Fmt<'a> {
         infos: impl IntoIterator<Item = FmtInfo>,
     ) -> Self {
         // See if the user overrides whatever we thought of
-        if let Some(expected) = OuterAttribute::has_expects(attrs) {
+        if let Some(expected) = A::has_expects(attrs) {
             return Self::Manual(expected);
         }
 

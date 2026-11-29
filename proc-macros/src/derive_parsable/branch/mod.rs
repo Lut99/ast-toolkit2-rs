@@ -14,7 +14,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens as _, quote};
 use syn::{DataEnum, Error, Generics, Ident, Visibility};
 
-use super::OuterAttr;
+use super::attrs::OuterAttr;
 use super::aux::{Err, ErrInfo, Fmt, FmtInfo, identity_path, inject_parsable_bound, whitespace_pop_impl};
 use super::seq::cook_up_error_mod_name;
 
@@ -128,9 +128,9 @@ pub fn handle_impl(outer_attrs: &[OuterAttr], vis: Visibility, ident: Ident, gen
             fn parse(input: ::ast_toolkit2::nibble::Slice<::std::primitive::u8>) -> ::std::result::Result<(Self, ::ast_toolkit2::nibble::Slice<::std::primitive::u8>), ::ast_toolkit2::nibble::error::NibbleError<Self::Formatter, Self::Error>> {
                 // Pop whitespace first
                 #[allow(unused)]
-                type Match<'a> = ::ast_toolkit2::nibble::__private::Match<'a>;
+                type Match<'a> = ::ast_toolkit2::nibble::macros::Match<'a>;
                 #[allow(unused)]
-                type Regex = ::ast_toolkit2::nibble::__private::Regex;
+                type Regex = ::ast_toolkit2::nibble::macros::Regex;
                 #whitespace_init
                 #whitespace_pop
 

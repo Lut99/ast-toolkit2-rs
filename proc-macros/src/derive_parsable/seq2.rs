@@ -6,101 +6,104 @@
 //!   need auxillary types.
 //
 
-use std::cell::Cell;
-use std::iter::Peekable;
-
-use proc_macro2::{Punct, Spacing, Span, TokenStream as TokenStream2};
+use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, quote};
-use syn::spanned::Spanned as _;
-use syn::{Error, Field, Fields, Generics, Ident, Visibility};
+use syn::punctuated::Punctuated;
+use syn::{Ident, LitStr, Token};
 
-use super::OuterAttr;
+use super::attrs::StructAttribute;
+use super::aux::{FieldInfo, StructTy, tys};
 
 
-/***** AUXILLARY *****/
-/// A helper type that allows one to correctly generate error references.
-pub struct Err<'f>(&'f Fields);
+/***** HELPERS *****/
+enum ExpectsStringOrFormatter<'f> {
+    Expects(&'f LitStr),
+    Formatter(tys::SeqFmt<'f>),
+}
 
-// Subdivisions
-impl<'f> Err<'f> {
-    /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
-    /// possible nesting them, for type reasons.
+
+
+
+
+/***** SUBDIVISIONS *****/
+/// Generates the formatter type for [`SeqImpl`].
+pub struct FmtTyImpl<'f>(ExpectsStringOrFormatter<'f>);
+impl<'f> ToTokens for FmtTyImpl<'f> {
     #[inline(always)]
-    pub fn ty(&self) -> impl ToTokens {
-        struct Generator<'a, I: Iterator<Item = &'a Field>>(Cell<Option<&'a Field>>, Cell<Option<Peekable<I>>>);
-        impl<'a, I: Iterator<Item = &'a Field>> ToTokens for Generator<'a, I> {
-            fn to_tokens(&self, tokens: &mut TokenStream2) {
-                let mut extra = self.0.take();
-                let mut iter = self.1.take();
-                if iter.is_none() {
-                    unreachable!()
-                }
-
-                // Write the extra parameter first, if any
-                let mut total: usize = 0;
-                let mut res = TokenStream2::new();
-                if let Some(extra) = extra.take() {
-                    extra.ty.to_tokens(&mut res);
-                    total += 1;
-                }
-
-                // First write the first fifteen parameters, those which we can always write
-                for field in iter.as_mut().unwrap().take(15 - total) {
-                    // Write a separating comma if we need to
-                    if total > 0 {
-                        res.extend([Punct::new(',', Spacing::Alone)]);
-                    }
-
-                    // Write the field's type
-                    field.ty.to_tokens(&mut res);
-                    total += 1;
-                }
-
-                // Check if the iterator would want to write at least _two_ more
-                if let Some(sixteenth) = iter.as_mut().unwrap().next() {
-                    res.extend([Punct::new(',', Spacing::Alone)]);
-                    if iter.as_mut().unwrap().peek().is_some() {
-                        // There's two more. Recurse instead of writing the sixteenth
-                        Generator(Cell::new(Some(sixteenth)), Cell::new(iter.take())).to_tokens(&mut res);
-                    } else {
-                        // There's only one. Write the sixteenth element
-                        sixteenth.ty.to_tokens(&mut res);
-                    }
-                    total += 1;
-                };
-
-                // Now write the total picture
-                let err = Ident::new(&format!("Error{total}"), Span::call_site());
-                tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#err<#res> });
-            }
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        match &self.0 {
+            ExpectsStringOrFormatter::Expects(_) => tokens.extend(quote! { &'static ::std::primitive::str }),
+            ExpectsStringOrFormatter::Formatter(f) => f.ty().to_tokens(tokens),
         }
-
-        Generator(Cell::new(None), Cell::new(Some(self.0.iter().peekable())))
     }
+}
 
-    /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
-    /// possible nesting them, for construction reasons.
+/// Generates the error type for [`SeqImpl`].
+pub struct ErrTyImpl<'f>(tys::Err<'f>);
+impl<'f> ToTokens for ErrTyImpl<'f> {
     #[inline(always)]
-    pub fn constr(&self, nth: usize) -> impl ToTokens {
-        struct Generator(usize, usize);
-        impl ToTokens for Generator {
-            fn to_tokens(&self, tokens: &mut TokenStream2) {
-                let Self(i, total) = self;
-                println!("i = {i}, total = {total}");
+    fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.ty().to_tokens(tokens) }
+}
 
-                // Do we write the inner or outer type?
-                if *total <= 16 || *i < 15 {
-                    let err = Ident::new(&format!("Error{}", total.min(&16)), Span::call_site());
-                    let var = Ident::new(&format!("Parser{}", i % 16 + 1), Span::call_site());
-                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#err::#var(err) });
+
+
+/// Generates the formatter constructor for [`SeqImpl`].
+pub struct ExpectsImpl<'f>(ExpectsStringOrFormatter<'f>);
+impl<'f> ToTokens for ExpectsImpl<'f> {
+    #[inline(always)]
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        match &self.0 {
+            ExpectsStringOrFormatter::Expects(e) => e.to_tokens(tokens),
+            ExpectsStringOrFormatter::Formatter(f) => f.constr().to_tokens(tokens),
+        }
+    }
+}
+
+/// Generates the parser implementation for [`SeqImpl`].
+pub struct ParseImpl<'f>(StructTy, &'f [FieldInfo]);
+impl<'f> ToTokens for ParseImpl<'f> {
+    #[inline(always)]
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        // Go through all of the (unskipped) fields and generate impls for them
+        let err = tys::Err(self.1);
+        for (i, field) in self.1.into_iter().enumerate().filter(|(_, f)| !f.skip) {
+            // Generate the parse block first using the parsing type
+            let name = &field.name;
+            let ty = &field.parsed_ty();
+            let err_ident = Ident::new("err", name.span());
+            let err_constr = err.constr(&err_ident, false, i);
+            tokens.extend(quote! {
+                let (#name, rem) = ::ast_toolkit2::nibble::error::ResultExt::map_nerr(
+                    ::ast_toolkit2::nibble::error::ResultExt::map_fmt(
+                        <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::parse(rem),
+                        |_| <Self as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects()
+                    ),
+                    |err| #err_constr,
+                )?;
+            });
+
+            // If the parsed type was a different type than the field type, run a conversion
+            if field.as_ty.is_some() {
+                if field.try_as {
+                    let err_constr = err.constr(&err_ident, true, i);
+                    tokens.extend(quote! {
+                        let #name: #ty = ::ast_toolkit2::nibble::error::ResultExt::map_nerr(::std::convert::TryFrom::try_from(#name), |err| #err_constr)?;
+                    });
                 } else {
-                    let res = Self(i - 15, total - 15).into_token_stream();
-                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::Error16::Parser16(#res) });
+                    tokens.extend(quote! {
+                        let #name: #ty = ::std::convert::From::from(#name);
+                    });
                 }
             }
         }
 
-        Generator(nth, self.0.len())
+        // Build the final call
+        let fields = self.1.into_iter().map(|f| &f.name).collect::<Punctuated<&Ident, Token![,]>>();
+        match self.0 {
+            StructTy::Named => tokens.extend(quote! { (Self { #fields }, rem) }),
+            StructTy::Unnamed => tokens.extend(quote! { (Self(#fields), rem) }),
+            StructTy::Unit => tokens.extend(quote! { (Self, rem) }),
+        }
     }
 }
 
@@ -109,105 +112,62 @@ impl<'f> Err<'f> {
 
 
 /***** LIBRARY *****/
-/// Handles the implementation.
-pub fn handle_impl(outer_attrs: &[OuterAttr], vis: Visibility, ident: Ident, gens: Generics, fields: Fields) -> Result<TokenStream2, Error> {
-    todo!()
+/// Helper struct for generating sequence implementations.
+pub struct SeqImpl<'f> {
+    /// Any overriding expects-strings.
+    expects:   Option<&'f LitStr>,
+    /// The type of the struct.
+    struct_ty: StructTy,
+    /// The fields to build the derivation around.
+    fields:    &'f [FieldInfo],
 }
 
-
-
-
-
-/***** TESTS *****/
-#[cfg(test)]
-mod tests {
-    use syn::punctuated::Punctuated;
-    use syn::{FieldsNamed, Path, PathArguments, PathSegment, Type, TypePath};
-
-    use super::*;
-
-    #[test]
-    fn test_err_ty() {
-        let mut fields = Punctuated::new();
-        for i in 0..64 {
-            fields.push(Field {
-                attrs: Vec::new(),
-                vis: Visibility::Inherited,
-                modifiers: Default::default(),
-                ident: None,
-                colon_token: None,
-                ty: Type::Path(TypePath {
-                    attrs: Vec::new(),
-                    qself: None,
-                    path:  Path {
-                        leading_colon: None,
-                        segments:      {
-                            let mut segs = Punctuated::new();
-                            segs.push(PathSegment { ident: Ident::new(&format!("u{i}"), Span::call_site()), arguments: PathArguments::None });
-                            segs
-                        },
-                    },
-                }),
-                default: None,
-            });
+// Constructors
+impl<'f> SeqImpl<'f> {
+    /// Constructor for a SeqImpl.
+    ///
+    /// # Arguments
+    /// - `attrs`: The list attributes to get some toplevel options of.
+    /// - `struct_ty`: The type of struct syntax used.
+    /// - `fields`: The fields for which to derive the sequence.
+    #[inline]
+    pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Option<Self> {
+        // Consider if this is a struct
+        if A::has_lit(attrs).is_none() && A::has_term(attrs).is_none() && A::has_as(attrs).is_none() && A::has_try_as(attrs).is_none() {
+            let expects = A::has_expects(attrs);
+            Some(Self { expects, struct_ty, fields })
+        } else {
+            None
         }
-        let fields = Fields::Named(FieldsNamed { brace_token: Default::default(), named: fields });
-
-        // TODO make this nicer than a string comp one day
-        assert_eq!(
-            Err(&fields).ty().into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: Error16 < u0 , u1 , u2 , u3 , u4 , u5 , u6 , u7 , u8 , u9 , u10 , u11 , u12 , u13 , u14 , :: \
-             ast_toolkit2 :: nibble :: macros :: Error16 < u15 , u16 , u17 , u18 , u19 , u20 , u21 , u22 , u23 , u24 , u25 , u26 , u27 , u28 , u29 \
-             , :: ast_toolkit2 :: nibble :: macros :: Error16 < u30 , u31 , u32 , u33 , u34 , u35 , u36 , u37 , u38 , u39 , u40 , u41 , u42 , u43 , \
-             u44 , :: ast_toolkit2 :: nibble :: macros :: Error16 < u45 , u46 , u47 , u48 , u49 , u50 , u51 , u52 , u53 , u54 , u55 , u56 , u57 , \
-             u58 , u59 , :: ast_toolkit2 :: nibble :: macros :: Error4 < u60 , u61 , u62 , u63 > > > > >"
-        );
-        assert_eq!(
-            Err(&fields).constr(16).into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser2 (err))"
-        );
-        assert_eq!(
-            Err(&fields).constr(33).into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: \
-             ast_toolkit2 :: nibble :: macros :: Error16 :: Parser4 (err)))"
-        );
-
-
-
-        let mut fields = Punctuated::new();
-        for i in 0..31 {
-            fields.push(Field {
-                attrs: Vec::new(),
-                vis: Visibility::Inherited,
-                modifiers: Default::default(),
-                ident: None,
-                colon_token: None,
-                ty: Type::Path(TypePath {
-                    attrs: Vec::new(),
-                    qself: None,
-                    path:  Path {
-                        leading_colon: None,
-                        segments:      {
-                            let mut segs = Punctuated::new();
-                            segs.push(PathSegment { ident: Ident::new(&format!("u{i}"), Span::call_site()), arguments: PathArguments::None });
-                            segs
-                        },
-                    },
-                }),
-                default: None,
-            });
-        }
-        let fields = Fields::Named(FieldsNamed { brace_token: Default::default(), named: fields });
-
-        assert_eq!(
-            Err(&fields).ty().into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: Error16 < u0 , u1 , u2 , u3 , u4 , u5 , u6 , u7 , u8 , u9 , u10 , u11 , u12 , u13 , u14 , :: \
-             ast_toolkit2 :: nibble :: macros :: Error16 < u15 , u16 , u17 , u18 , u19 , u20 , u21 , u22 , u23 , u24 , u25 , u26 , u27 , u28 , u29 \
-             , u30 > >"
-        );
-        assert_eq!(
-            Err(&fields).constr(30).into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (err))"
-        );
     }
+}
+
+// Subdivisions - Types
+impl<'f> SeqImpl<'f> {
+    /// Generates the type of the formatter for this SeqImpl.
+    #[inline]
+    pub fn fmt_ty(&self) -> FmtTyImpl<'f> {
+        FmtTyImpl(
+            self.expects.map(ExpectsStringOrFormatter::Expects).unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(self.fields))),
+        )
+    }
+
+    /// The type of the error for this implementation.
+    #[inline(always)]
+    pub const fn err_ty(&self) -> ErrTyImpl<'f> { ErrTyImpl(tys::Err(self.fields)) }
+}
+
+// Subdivisions - Impls
+impl<'f> SeqImpl<'f> {
+    /// Generates the `expects()`-impl for this SeqImpl.
+    #[inline]
+    pub fn expects_impl(&self) -> ExpectsImpl<'f> {
+        ExpectsImpl(
+            self.expects.map(ExpectsStringOrFormatter::Expects).unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(self.fields))),
+        )
+    }
+
+    /// Generates the `parse()`-impl for this SeqImpl.
+    #[inline(always)]
+    pub const fn parse_impl(&self) -> ParseImpl<'f> { ParseImpl(self.struct_ty, self.fields) }
 }

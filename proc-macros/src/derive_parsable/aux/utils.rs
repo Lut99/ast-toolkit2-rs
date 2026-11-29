@@ -12,10 +12,10 @@ use syn::{
     AngleBracketedGenericArguments, GenericArgument, Generics, Ident, Path, PathArguments, PathSegment, TraitBound, Type, TypeParamBound, TypePath,
 };
 
-use super::super::OuterAttribute;
+use super::super::attrs::StructAttribute;
 
 
-/***** LIBRARY *****/
+/***** LIBRARY FUNCTIONS *****/
 /// Turns an [`Ident`]ifier into a [`Path`].
 #[inline]
 pub fn identity_path(ident: Ident) -> Path {
@@ -94,9 +94,9 @@ pub fn inject_parsable_bound(gens: &mut Generics) {
 /// # Returns
 /// The "init" implementation, compiling and setting up the regex; and the implementation doing a
 /// pop on a variable called `input`.
-pub fn whitespace_pop_impl<A: OuterAttribute>(input: &'static str, attrs: &[A]) -> (TokenStream2, TokenStream2) {
+pub fn whitespace_pop_impl<A: StructAttribute>(input: &'static str, attrs: &[A]) -> (TokenStream2, TokenStream2) {
     let input = Ident::new(input, Span::call_site());
-    let whitespace_init = OuterAttribute::has_whitespace(attrs)
+    let whitespace_init = A::has_whitespace(attrs)
         .map(|r| match r {
             // Use the given regular expression
             Some(regex) => quote! {
