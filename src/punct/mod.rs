@@ -10,6 +10,8 @@
 mod iters;
 #[cfg(feature = "loc")]
 mod loc;
+#[cfg(feature = "nibble")]
+mod nibble;
 #[cfg(feature = "serde")]
 mod serde;
 #[cfg(feature = "tree")]
