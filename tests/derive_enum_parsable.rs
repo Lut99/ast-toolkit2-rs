@@ -8,6 +8,7 @@
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
 use ast_toolkit2::nibble::error::Needed;
+use ast_toolkit2::nibble::macros::*;
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
 
@@ -64,8 +65,11 @@ fn test_enum_parsable_punct() {
     let input4 = Slice::with_raw_id(0, b"");
     assert_eq!(Punct::parse(input1), Ok((Punct::Dot(Dot(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
     assert_eq!(Punct::parse(input2), Ok((Punct::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
-    assert_eq!(Punct::parse(input3), Err(NibbleError::Unmatched(punct::Formatter(".", ","), Loc::encapsulate_range(0, ..))));
-    assert_eq!(Punct::parse(input4), Err(NibbleError::NotEnough(punct::Formatter(".", ","), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ()))));
+    assert_eq!(Punct::parse(input3), Err(NibbleError::Unmatched(BranchFormatter2("\".\"", "\",\""), Loc::encapsulate_range(0, ..))));
+    assert_eq!(
+        Punct::parse(input4),
+        Err(NibbleError::NotEnough(BranchFormatter2("\".\"", "\",\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))
+    );
 }
 
 #[test]
@@ -90,22 +94,19 @@ fn test_enum_parsable_nested_sequence() {
     assert_eq!(
         NestedSequence::parse(input3),
         Err(NibbleError::NotEnough(
-            nested_sequence::Formatter(nested_sequence::three_dots::Formatter(".", ".", "."), ","),
+            BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""),
             Needed::Bounded(1, 1),
             Loc::encapsulate_range(0, 2..2)
         ))
     );
     assert_eq!(
         NestedSequence::parse(input4),
-        Err(NibbleError::Unmatched(
-            nested_sequence::Formatter(nested_sequence::three_dots::Formatter(".", ".", "."), ","),
-            Loc::encapsulate_range(0, ..)
-        ))
+        Err(NibbleError::Unmatched(BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""), Loc::encapsulate_range(0, ..)))
     );
     assert_eq!(
         NestedSequence::parse(input5),
         Err(NibbleError::NotEnough(
-            nested_sequence::Formatter(nested_sequence::three_dots::Formatter(".", ".", "."), ","),
+            BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""),
             Needed::Bounded(1, 1),
             Loc::encapsulate_range(0, ())
         ))

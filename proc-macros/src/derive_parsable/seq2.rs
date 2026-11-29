@@ -12,7 +12,7 @@ use syn::punctuated::Punctuated;
 use syn::{Ident, LitStr, Token};
 
 use super::attrs::StructAttribute;
-use super::aux::{FieldInfo, StructTy, tys};
+use super::aux::{ExtraPath, FieldInfo, StructTy, tys};
 
 
 /***** HELPERS *****/
@@ -39,7 +39,7 @@ impl<'f> ToTokens for FmtTyImpl<'f> {
 }
 
 /// Generates the error type for [`SeqImpl`].
-pub struct ErrTyImpl<'f>(tys::Err<'f>);
+pub struct ErrTyImpl<'f>(tys::SeqErr<'f>);
 impl<'f> ToTokens for ErrTyImpl<'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.ty().to_tokens(tokens) }
@@ -60,13 +60,13 @@ impl<'f> ToTokens for ExpectsImpl<'f> {
 }
 
 /// Generates the parser implementation for [`SeqImpl`].
-pub struct ParseImpl<'f>(StructTy, &'f [FieldInfo]);
-impl<'f> ToTokens for ParseImpl<'f> {
+pub struct ParseImpl<'p, 'f>(Option<&'p Ident>, StructTy, &'f [FieldInfo]);
+impl<'p, 'f> ToTokens for ParseImpl<'p, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Go through all of the (unskipped) fields and generate impls for them
-        let err = tys::Err(self.1);
-        for (i, field) in self.1.into_iter().enumerate() {
+        let err = tys::SeqErr(self.2);
+        for (i, field) in self.2.into_iter().enumerate() {
             // If it's skipped, generate the default instead
             let name = &field.name;
             let ty = &field.parsed_ty();
@@ -127,11 +127,12 @@ impl<'f> ToTokens for ParseImpl<'f> {
         }
 
         // Build the final call
-        let fields = self.1.into_iter().map(|f| &f.name).collect::<Punctuated<&Ident, Token![,]>>();
-        match self.0 {
-            StructTy::Named => tokens.extend(quote! { (Self { #fields }, rem) }),
-            StructTy::Unnamed => tokens.extend(quote! { (Self(#fields), rem) }),
-            StructTy::Unit => tokens.extend(quote! { (Self, rem) }),
+        let extra_path = ExtraPath(self.0);
+        let fields = self.2.into_iter().map(|f| &f.name).collect::<Punctuated<&Ident, Token![,]>>();
+        match self.1 {
+            StructTy::Named => tokens.extend(quote! { (Self #extra_path { #fields }, rem) }),
+            StructTy::Unnamed => tokens.extend(quote! { (Self #extra_path(#fields), rem) }),
+            StructTy::Unit => tokens.extend(quote! { (Self #extra_path, rem) }),
         }
     }
 }
@@ -183,7 +184,7 @@ impl<'f> SeqImpl<'f> {
 
     /// The type of the error for this implementation.
     #[inline(always)]
-    pub const fn err_ty(&self) -> ErrTyImpl<'f> { ErrTyImpl(tys::Err(self.fields)) }
+    pub const fn err_ty(&self) -> ErrTyImpl<'f> { ErrTyImpl(tys::SeqErr(self.fields)) }
 }
 
 // Subdivisions - Impls
@@ -198,5 +199,5 @@ impl<'f> SeqImpl<'f> {
 
     /// Generates the `parse()`-impl for this SeqImpl.
     #[inline(always)]
-    pub const fn parse_impl(&self) -> ParseImpl<'f> { ParseImpl(self.struct_ty, self.fields) }
+    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, 'f> { ParseImpl(extra_path, self.struct_ty, self.fields) }
 }

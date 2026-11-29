@@ -12,7 +12,7 @@ use quote::{ToTokens, quote};
 use syn::{Error, Ident, LitStr, Type};
 
 use super::attrs::StructAttribute;
-use super::aux::{FieldInfo, StructTy};
+use super::aux::{ExtraPath, FieldInfo, StructTy};
 
 
 /***** SUBDIVISIONS *****/
@@ -43,18 +43,18 @@ impl<'a> ToTokens for ExpectsImpl<'a> {
 }
 
 /// Generates the parser implementation for [`LitImpl`].
-pub struct ParseImpl<'a, 'f>(&'a LitImpl<'f>);
-impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
+pub struct ParseImpl<'a, 'b, 'f>(Option<&'a Ident>, &'b LitImpl<'f>);
+impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Write the regex first
-        let regex = self.0.regex;
+        let regex = self.1.regex;
         tokens.extend(quote! {
             static REGEX: ::std::sync::LazyLock<::ast_toolkit2::nibble::macros::Regex> = ::std::sync::LazyLock::new(|| ::std::result::Result::unwrap(::ast_toolkit2::nibble::macros::Regex::new(#regex)));
         });
 
         // Write the parse step
-        let expects = self.0.expects.as_ref();
+        let expects = self.1.expects.as_ref();
         tokens.extend(quote! {
             let ((value, loc), rem) = ::ast_toolkit2::nibble::error::ResultExt::map_nerr(
                 ::ast_toolkit2::nibble::macros::parse_lit_impl(#expects, &REGEX, rem),
@@ -64,7 +64,7 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
         });
 
         // Write the conversion
-        let ty = self.0.ty;
+        let ty = self.1.ty;
         tokens.extend(quote! {
             let value = ::std::result::Result::map_err(
                 <#ty as ::ast_toolkit2::nibble::convert::Convert>::try_parse(value),
@@ -73,13 +73,14 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
         });
 
         // Then write the appropriate `Self` builder
-        if let Some((value_field, loc_field)) = self.0.fields {
+        let extra_path = ExtraPath(self.0);
+        if let Some((value_field, loc_field)) = self.1.fields {
             tokens.extend(quote! {
-                (Self { #value_field: value, #loc_field: ::std::convert::From::from(loc) }, rem)
+                (Self #extra_path { #value_field: value, #loc_field: ::std::convert::From::from(loc) }, rem)
             });
         } else {
             tokens.extend(quote! {
-                (Self(value, ::std::convert::From::from(loc)), rem)
+                (Self #extra_path(value, ::std::convert::From::from(loc)), rem)
             });
         }
     }
@@ -149,5 +150,5 @@ impl<'f> LitImpl<'f> {
 
     /// Generates the `parse()`-impl for this LitImpl.
     #[inline(always)]
-    pub const fn parse_impl(&self) -> ParseImpl<'_, 'f> { ParseImpl(self) }
+    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'f> { ParseImpl(extra_path, self) }
 }

@@ -6,5 +6,159 @@
 //!   types.
 //
 
+use proc_macro2::{Span, TokenStream as TokenStream2};
+use quote::{ToTokens, quote};
+use syn::{Error, Ident};
+
+use super::attrs::{OuterAttr, StructAttribute as _};
+use super::aux::{VariantInfo, tys};
+use super::struct2::StructImpl;
+
+
+/***** SUBDIVISIONS *****/
+/// Generates the formatter type for [`TermImpl`].
+pub struct FmtTyImpl<'a, 'f>(tys::BranchFmt<'a, 'f>);
+impl<'a, 'f> ToTokens for FmtTyImpl<'a, 'f> {
+    #[inline(always)]
+    fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.ty().to_tokens(tokens) }
+}
+
+/// Generates the error type for [`TermImpl`].
+pub struct ErrTyImpl<'a, 'f>(tys::BranchErr<'a, 'f>);
+impl<'a, 'f> ToTokens for ErrTyImpl<'a, 'f> {
+    #[inline(always)]
+    fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.ty().to_tokens(tokens) }
+}
+
+
+
+/// Generates the formatter constructor for [`TermImpl`].
+pub struct ExpectsImpl<'a, 'f>(tys::BranchFmt<'a, 'f>);
+impl<'a, 'f> ToTokens for ExpectsImpl<'a, 'f> {
+    #[inline(always)]
+    fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.constr().to_tokens(tokens) }
+}
+
+/// Generates the parser implementation for [`TermImpl`].
+pub struct ParseImpl<'a, 'f>(&'a BranchImpl<'f>);
+impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
+    #[inline(always)]
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        // Initialize the initial variable
+        tokens.extend(quote! { let mut not_enough: ::std::option::Option<(ast_toolkit2::nibble::error::Needed, ::ast_toolkit2::loc::Loc)> = ::std::option::Option::None; });
+
+        // Generate try-branches for all variants
+        let err =
+            tys::BranchErr(self.0.vars.into_iter().zip(&self.0.struct_impls).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect());
+        let err_ident = Ident::new("err", Span::call_site());
+        for (i, (var, struct_impl)) in self.0.vars.into_iter().zip(&self.0.struct_impls).enumerate() {
+            // Skip is much easier here
+            if var.skip {
+                continue;
+            }
+
+            // Generate the branch
+            let parse_impl = struct_impl.parse_impl(Some(&var.name));
+            let err_constr = err.constr(&err_ident, false, i);
+            tokens.extend(quote! {
+                let parser = || { ::std::result::Result::Ok({ #parse_impl }) };
+                let not_enough_temp = match parser() {
+                    ::std::result::Result::Ok(res) => return ::std::result::Result::Ok(res),
+                    ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Unmatched(_, _)) => ::std::option::Option::None,
+                    ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::NotEnough(_, needed, loc)) => ::std::option::Option::Some((needed, loc)),
+                    ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Error(err)) => return ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Error(#err_constr)),
+                };
+                if not_enough.is_none() || not_enough_temp.is_some() {
+                    not_enough = not_enough_temp;
+                }
+            });
+        }
+
+        // When finished and none matched, do the final error
+        tokens.extend(quote! {
+            if let ::std::option::Option::Some((needed, loc)) = not_enough {
+                ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::NotEnough(
+                    <Self as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects(),
+                    needed,
+                    loc,
+                ))
+            } else {
+                ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Unmatched(
+                    <Self as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects(),
+                    ::ast_toolkit2::nibble::Slice::error_loc(&rem),
+                ))
+            }
+        });
+    }
+}
+
+
+
+
 
 /***** LIBRARY *****/
+/// Helper struct for generating any struct parser.
+pub struct BranchImpl<'f> {
+    /// The list of variants to process.
+    vars: &'f [VariantInfo],
+    /// A `StructImpl` per variant.
+    struct_impls: Vec<StructImpl<'f>>,
+}
+
+// Constructors
+impl<'f> BranchImpl<'f> {
+    /// Constructor for a BranchImpl.
+    ///
+    /// # Arguments
+    /// - `attrs`: The set of [`OuterAttr`]ibutes to scan and decide if we need to build a
+    ///   TermImpl.
+    /// - `variants`: The set of [`VariantInfo`]s of the variants to generate for.
+    #[inline]
+    pub fn new(attrs: &'f [OuterAttr], variants: &'f [VariantInfo]) -> Result<Option<Self>, Error> {
+        if OuterAttr::has_as(attrs).is_none() && OuterAttr::has_try_as(attrs).is_none() {
+            Ok(Some(Self {
+                vars: variants,
+                struct_impls: variants
+                    .into_iter()
+                    .map(|v| StructImpl::new(&v.attrs, v.struct_ty, &v.fields))
+                    .collect::<Result<Vec<StructImpl<'f>>, Error>>()?,
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+}
+
+// Subdivisions - Types
+impl<'f> BranchImpl<'f> {
+    /// Generates the type of the formatter for this BranchImpl.
+    #[inline(always)]
+    pub fn fmt_ty(&self) -> FmtTyImpl<'_, 'f> {
+        FmtTyImpl(tys::BranchFmt(
+            self.vars.into_iter().zip(self.struct_impls.iter()).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
+        ))
+    }
+
+    /// The type of the error for this implementation.
+    #[inline(always)]
+    pub fn err_ty(&self) -> ErrTyImpl<'_, 'f> {
+        ErrTyImpl(tys::BranchErr(
+            self.vars.into_iter().zip(self.struct_impls.iter()).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
+        ))
+    }
+}
+
+// Subdivisions - Impls
+impl<'f> BranchImpl<'f> {
+    /// Generates the `expects()`-impl for this BranchImpl.
+    #[inline(always)]
+    pub fn expects_impl(&self) -> ExpectsImpl<'_, 'f> {
+        ExpectsImpl(tys::BranchFmt(
+            self.vars.into_iter().zip(self.struct_impls.iter()).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
+        ))
+    }
+
+    /// Generates the `parse()`-impl for this BranchImpl.
+    #[inline(always)]
+    pub const fn parse_impl(&self) -> ParseImpl<'_, 'f> { ParseImpl(self) }
+}

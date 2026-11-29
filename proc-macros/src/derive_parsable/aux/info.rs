@@ -6,9 +6,9 @@
 //
 
 use syn::spanned::Spanned as _;
-use syn::{Error, Field, Fields, Ident, Type};
+use syn::{Error, Field, Fields, Ident, Type, Variant};
 
-use super::super::attrs::{FieldAttr, parse_parse_attrs};
+use super::super::attrs::{FieldAttr, VariantAttr, parse_parse_attrs};
 
 
 /***** LIBRARY *****/
@@ -67,5 +67,38 @@ impl TryFrom<(usize, Field)> for FieldInfo {
 
         // Done!
         Ok(Self { name, ty, as_ty, try_as, skip })
+    }
+}
+
+
+
+/// Defines everything we need to know about a variant.
+pub struct VariantInfo {
+    /// Any attributes attached to this variant.
+    pub attrs:     Vec<VariantAttr>,
+    /// The name of the variant.
+    pub name:      Ident,
+    /// The struct type of this variant.
+    pub struct_ty: StructTy,
+    /// The fields of this variant.
+    pub fields:    Vec<FieldInfo>,
+    /// Whether this variant was skipped or not.
+    pub skip:      bool,
+}
+impl TryFrom<Variant> for VariantInfo {
+    type Error = Error;
+
+    #[inline]
+    fn try_from(var: Variant) -> Result<Self, Self::Error> {
+        let Variant { attrs, ident, fields, discriminant: _ } = var;
+
+        // Read attributes for this variant
+        let attrs: Vec<VariantAttr> = parse_parse_attrs(&attrs)?;
+        let struct_ty = StructTy::from(&fields);
+        let fields: Vec<FieldInfo> = fields.into_iter().enumerate().map(FieldInfo::try_from).collect::<Result<Vec<FieldInfo>, Error>>()?;
+        let skip: bool = VariantAttr::has_skip(&attrs);
+
+        // Done!
+        Ok(Self { attrs, name: ident, struct_ty, fields, skip })
     }
 }

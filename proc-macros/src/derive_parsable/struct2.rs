@@ -7,7 +7,7 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::ToTokens;
-use syn::Error;
+use syn::{Error, Ident};
 
 use super::as_ty::AsTyImpl;
 use super::attrs::StructAttribute;
@@ -63,15 +63,15 @@ impl<'a, 'f> ToTokens for ExpectsImpl<'a, 'f> {
 }
 
 /// Generates the parser implementation for [`TermImpl`].
-pub struct ParseImpl<'a, 'f>(&'a StructImpl<'f>);
-impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
+pub struct ParseImpl<'a, 'b, 'f>(Option<&'a Ident>, &'b StructImpl<'f>);
+impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
-        match self.0 {
-            StructImpl::Term(t) => t.parse_impl().to_tokens(tokens),
-            StructImpl::Lit(l) => l.parse_impl().to_tokens(tokens),
+        match self.1 {
+            StructImpl::Term(t) => t.parse_impl(self.0).to_tokens(tokens),
+            StructImpl::Lit(l) => l.parse_impl(self.0).to_tokens(tokens),
             StructImpl::AsTy(at) => at.parse_impl().to_tokens(tokens),
-            StructImpl::Seq(s) => s.parse_impl().to_tokens(tokens),
+            StructImpl::Seq(s) => s.parse_impl(self.0).to_tokens(tokens),
         }
     }
 }
@@ -132,6 +132,10 @@ impl<'f> StructImpl<'f> {
     pub fn expects_impl(&self) -> ExpectsImpl<'_, 'f> { ExpectsImpl(self) }
 
     /// Generates the `parse()`-impl for this StructImpl.
+    ///
+    /// # Arguments
+    /// - `extra_path`: If given, then this is the identifier of a variant to construct `self`
+    ///   with.
     #[inline(always)]
-    pub const fn parse_impl(&self) -> ParseImpl<'_, 'f> { ParseImpl(self) }
+    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'f> { ParseImpl(extra_path, self) }
 }

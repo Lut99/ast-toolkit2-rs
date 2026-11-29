@@ -9,20 +9,35 @@ use proc_macro2::{Punct, Spacing, Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::Ident;
 
+use super::super::struct2::StructImpl;
 use super::FieldInfo;
 
 
 /***** HELPERS *****/
-struct Generator<'a> {
-    fields: &'a [FieldInfo],
-    elem_fn: for<'b> fn(&'b FieldInfo, &'b mut TokenStream2),
+trait Skippable {
+    fn skip(&self) -> bool;
+}
+impl<'a, 'f> Skippable for &'a StructImpl<'f> {
+    #[inline(always)]
+    fn skip(&self) -> bool { false }
+}
+impl Skippable for FieldInfo {
+    #[inline(always)]
+    fn skip(&self) -> bool { self.skip }
+}
+
+
+
+struct Generator<'a, F> {
+    fields: &'a [F],
+    elem_fn: for<'b> fn(&'b F, &'b mut TokenStream2),
     name_fn: fn(usize) -> String,
     use_parens_instead_of_chevrons: bool,
 }
-impl<'a> ToTokens for Generator<'a> {
+impl<'a, F: Skippable> ToTokens for Generator<'a, F> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // If there's precisely one left, use it directly
-        let mut iter = self.fields.into_iter().filter(|f| !f.skip);
+        let mut iter = self.fields.into_iter().filter(|f| !f.skip());
         if let Some(only) = iter.next()
             && iter.next().is_none()
         {
@@ -33,7 +48,7 @@ impl<'a> ToTokens for Generator<'a> {
         // First write the first fifteen parameters, those which we can always write
         let mut total: usize = 0;
         let mut res = TokenStream2::new();
-        let mut iter = self.fields.into_iter().enumerate().filter(|(_, f)| !f.skip).peekable();
+        let mut iter = self.fields.into_iter().enumerate().filter(|(_, f)| !f.skip()).peekable();
         for (_, field) in (&mut iter).take(15) {
             // Write a separating comma if we need to
             if total > 0 {
@@ -119,19 +134,18 @@ impl<'f> SeqFmt<'f> {
 
 
 /// A helper type that allows one to correctly generate formatter references for branches.
-pub struct BranchFmt<'f>(pub &'f [FieldInfo]);
+pub struct BranchFmt<'a, 'f>(pub Vec<&'a StructImpl<'f>>);
 
 // Subdivisions
-impl<'f> BranchFmt<'f> {
+impl<'a, 'f> BranchFmt<'a, 'f> {
     /// Returns something [`ToTokens`] that will generate a reference to the correct formatter,
     /// possible nesting them, for type reasons.
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
         Generator {
-            fields: self.0,
-            elem_fn: |field, tokens| {
-                let ty = field.parsed_ty();
-                tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter });
+            fields: &self.0,
+            elem_fn: |struct_impl, tokens| {
+                struct_impl.fmt_ty().to_tokens(tokens);
             },
             name_fn: |i| format!("BranchFormatter{i}"),
             use_parens_instead_of_chevrons: false,
@@ -143,10 +157,9 @@ impl<'f> BranchFmt<'f> {
     #[inline(always)]
     pub fn constr(&self) -> impl ToTokens {
         Generator {
-            fields: self.0,
-            elem_fn: |field, tokens| {
-                let ty = field.parsed_ty();
-                tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects() });
+            fields: &self.0,
+            elem_fn: |struct_impl, tokens| {
+                struct_impl.expects_impl().to_tokens(tokens);
             },
             name_fn: |i| format!("BranchFormatter{i}"),
             use_parens_instead_of_chevrons: true,
@@ -157,10 +170,10 @@ impl<'f> BranchFmt<'f> {
 
 
 /// A helper type that allows one to correctly generate error references.
-pub struct Err<'f>(pub &'f [FieldInfo]);
+pub struct SeqErr<'f>(pub &'f [FieldInfo]);
 
 // Subdivisions
-impl<'f> Err<'f> {
+impl<'f> SeqErr<'f> {
     /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
     /// possible nesting them, for type reasons.
     #[inline(always)]
@@ -242,6 +255,64 @@ impl<'f> Err<'f> {
 
 
 
+/// A helper type that allows one to correctly generate error references.
+pub struct BranchErr<'a, 'f>(pub Vec<&'a StructImpl<'f>>);
+
+// Subdivisions
+impl<'a, 'f> BranchErr<'a, 'f> {
+    /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
+    /// possible nesting them, for type reasons.
+    #[inline(always)]
+    pub fn ty(&self) -> impl ToTokens {
+        Generator {
+            fields: &self.0,
+            elem_fn: |struct_impl, tokens| struct_impl.err_ty().to_tokens(tokens),
+            name_fn: |i| format!("Error{i}"),
+            use_parens_instead_of_chevrons: false,
+        }
+    }
+
+    /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
+    /// possible nesting them, for construction reasons.
+    ///
+    /// # Arguments
+    /// - `err`: The identifier of the error to put in the variable.
+    /// - `try_as_error`: Whether or not this failed on conversion (true) or on parsing (false).
+    /// - `nth`: The index of the failed parser in the total sequence of parsers.
+    #[inline(always)]
+    pub fn constr<'i>(&self, err: &'i Ident, try_as_error: bool, nth: usize) -> impl 'i + ToTokens
+    where
+        'f: 'i,
+    {
+        struct Generator<'i>(&'i Ident, bool, usize, usize);
+        impl<'i> ToTokens for Generator<'i> {
+            fn to_tokens(&self, tokens: &mut TokenStream2) {
+                let Self(ident, try_as_error, i, total) = self;
+
+                // Don't bother if there's only 1 left
+                if *total == 1 {
+                    tokens.extend(quote! { #ident });
+                    return;
+                }
+
+                // Do we write the inner or outer type?
+                if *total <= 16 || *i < 15 {
+                    let err = Ident::new(&format!("Error{}", (*total).min(16)), Span::call_site());
+                    let var = Ident::new(&format!("Parser{}", i % 16 + 1), Span::call_site());
+                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#err::#var(#ident) });
+                } else {
+                    let res = Self(ident, *try_as_error, *i - 15, *total - 15).into_token_stream();
+                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::Error16::Parser16(#res) });
+                }
+            }
+        }
+
+        Generator(err, try_as_error, nth, self.0.len())
+    }
+}
+
+
+
 
 
 /***** TESTS *****/
@@ -278,7 +349,7 @@ mod tests {
 
         // TODO make this nicer than a string comp one day
         assert_eq!(
-            Err(&fields).ty().into_token_stream().to_string(),
+            SeqErr(&fields).ty().into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 < < u0 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error \
              , < u1 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u2 as :: ast_toolkit2 :: nibble :: \
              Parsable < :: std :: primitive :: u8 >> :: Error , < u3 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
@@ -326,11 +397,11 @@ mod tests {
              ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error > > > > >"
         );
         assert_eq!(
-            Err(&fields).constr(&Ident::new("err", Span::call_site()), false, 16).into_token_stream().to_string(),
+            SeqErr(&fields).constr(&Ident::new("err", Span::call_site()), false, 16).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser2 (err))"
         );
         assert_eq!(
-            Err(&fields).constr(&Ident::new("err", Span::call_site()), false, 33).into_token_stream().to_string(),
+            SeqErr(&fields).constr(&Ident::new("err", Span::call_site()), false, 33).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: \
              ast_toolkit2 :: nibble :: macros :: Error16 :: Parser4 (err)))"
         );
@@ -360,7 +431,7 @@ mod tests {
             .collect::<Vec<FieldInfo>>();
 
         assert_eq!(
-            Err(&fields).ty().into_token_stream().to_string(),
+            SeqErr(&fields).ty().into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 < < u0 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error \
              , < u1 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u2 as :: ast_toolkit2 :: nibble :: \
              Parsable < :: std :: primitive :: u8 >> :: Error , < u3 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
@@ -385,7 +456,7 @@ mod tests {
              Parsable < :: std :: primitive :: u8 >> :: Error > >"
         );
         assert_eq!(
-            Err(&fields).constr(&Ident::new("err", Span::call_site()), false, 30).into_token_stream().to_string(),
+            SeqErr(&fields).constr(&Ident::new("err", Span::call_site()), false, 30).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (err))"
         );
     }

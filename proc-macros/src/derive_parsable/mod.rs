@@ -9,18 +9,17 @@
 mod as_ty;
 mod attrs;
 mod aux;
-mod branch;
-mod lit;
+mod branch2;
+mod enum2;
 mod lit2;
-mod seq;
 mod seq2;
 mod struct2;
-mod term;
 mod term2;
 
 // Imports
 use attrs::{OuterAttr, StructAttribute as _, parse_parse_attrs};
-use aux::{FieldInfo, StructTy, inject_parsable_bound};
+use aux::{FieldInfo, StructTy, VariantInfo, inject_parsable_bound};
+use enum2::EnumImpl;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, quote};
 use struct2::StructImpl;
@@ -67,7 +66,7 @@ impl<'a> ToTokens for Whitespace<'a> {
 /// Main handler for the macro.
 pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
     // Collect some general information
-    let DeriveInput { attrs, vis, ident, mut generics, data } = syn::parse2(item)?;
+    let DeriveInput { attrs, vis: _, ident, mut generics, data } = syn::parse2(item)?;
     let attrs: Vec<OuterAttr> = parse_parse_attrs(&attrs)?;
 
     // Handle each one individually
@@ -89,7 +88,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             let fmt_ty = struct_impl.fmt_ty();
             let expects_impl = struct_impl.expects_impl();
             let whitespace_impl = Whitespace(OuterAttr::has_whitespace(&attrs));
-            let parse_impl = struct_impl.parse_impl();
+            let parse_impl = struct_impl.parse_impl(None);
             Ok(quote! {
                 impl #impl_gen ::ast_toolkit2::nibble::Parsable<::std::primitive::u8> for #ident #ty_gen #where_bounds {
                     type Formatter = #fmt_ty;
@@ -107,8 +106,37 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             })
         },
         Data::Enum(e) => {
-            // Handle as a branch
-            branch::handle_impl(&attrs, vis, ident, generics, e)
+            // Collect some more general information
+            let vars = e.variants.into_iter().map(VariantInfo::try_from).collect::<Result<Vec<VariantInfo>, Error>>()?;
+
+            // Just build a giant-ass struct out of it
+            let enum_impl = EnumImpl::new(&attrs, &vars)?;
+
+            // Prepare generics
+            inject_parsable_bound(&mut generics);
+            let (impl_gen, ty_gen, where_bounds) = generics.split_for_impl();
+
+            // With that, build the impl
+            let err_ty = enum_impl.err_ty();
+            let fmt_ty = enum_impl.fmt_ty();
+            let expects_impl = enum_impl.expects_impl();
+            let whitespace_impl = Whitespace(OuterAttr::has_whitespace(&attrs));
+            let parse_impl = enum_impl.parse_impl();
+            Ok(quote! {
+                impl #impl_gen ::ast_toolkit2::nibble::Parsable<::std::primitive::u8> for #ident #ty_gen #where_bounds {
+                    type Formatter = #fmt_ty;
+                    type Error = #err_ty;
+
+                    #[inline]
+                    fn expects() -> Self::Formatter { #expects_impl }
+
+                    #[inline]
+                    fn parse(rem: ::ast_toolkit2::nibble::Slice<::std::primitive::u8>) -> ::std::result::Result<(Self, ::ast_toolkit2::nibble::Slice<::std::primitive::u8>), ::ast_toolkit2::nibble::error::NibbleError<Self::Formatter, Self::Error>> {
+                        #whitespace_impl
+                        #parse_impl
+                    }
+                }
+            })
         },
         Data::Union(DataUnion { union_token, .. }) => Err(Error::new(union_token.span, "Can only derive `Parsable` on structs or enums")),
     }

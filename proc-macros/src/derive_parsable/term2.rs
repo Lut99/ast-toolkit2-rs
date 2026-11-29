@@ -13,7 +13,7 @@ use quote::{ToTokens, quote};
 use syn::{Error, Ident, LitStr};
 
 use super::attrs::StructAttribute;
-use super::aux::{FieldInfo, StructTy};
+use super::aux::{ExtraPath, FieldInfo, StructTy};
 
 
 /***** SUBDIVISIONS *****/
@@ -41,13 +41,13 @@ impl<'a> ToTokens for ExpectsImpl<'a> {
 }
 
 /// Generates the parser implementation for [`TermImpl`].
-pub struct ParseImpl<'a, 'f>(&'a TermImpl<'f>);
-impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
+pub struct ParseImpl<'a, 'b, 'f>(Option<&'a Ident>, &'b TermImpl<'f>);
+impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
-        let expects = &self.0.expects;
-        let term = &self.0.term;
-        if let Some(sepcheck) = &self.0.sepcheck {
+        let expects = &self.1.expects;
+        let term = &self.1.term;
+        if let Some(sepcheck) = &self.1.sepcheck {
             // Keyword match
             // Write the regex first
             tokens.extend(quote! {
@@ -66,13 +66,14 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
         }
 
         // Write the correct constructor
-        if let Some(field) = &self.0.only_field {
+        let extra_path = ExtraPath(self.0);
+        if let Some(field) = &self.1.only_field {
             tokens.extend(quote! {
-                (Self { #field: ::std::convert::From::from(loc) }, rem)
+                (Self #extra_path { #field: ::std::convert::From::from(loc) }, rem)
             });
         } else {
             tokens.extend(quote! {
-                (Self(::std::convert::From::from(loc)), rem)
+                (Self #extra_path(::std::convert::From::from(loc)), rem)
             });
         }
     }
@@ -136,5 +137,5 @@ impl<'f> TermImpl<'f> {
 
     /// Generates the `parse()`-impl for this TermImpl.
     #[inline(always)]
-    pub const fn parse_impl(&self) -> ParseImpl<'_, 'f> { ParseImpl(self) }
+    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'f> { ParseImpl(extra_path, self) }
 }
