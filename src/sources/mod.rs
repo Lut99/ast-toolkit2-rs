@@ -583,6 +583,22 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     pub fn capacity(&self) -> usize { self.sources.capacity() }
 }
 
+// Iterators
+impl<'r, H: BuildHasher> Sources<'r, H> {
+    /// Iterate over all the sources in the Sources, by slice.
+    ///
+    /// This function will not attempt to load parts of sources texts that aren't loaded yet. As
+    /// such, the returned slice is (if any) only the loaded part of the source.
+    ///
+    /// # Returns
+    /// An iterator yielding a pair of source ID and the loaded part of that source. If nothing was
+    /// loaded, then the slice is empty.
+    #[inline(always)]
+    pub fn iter_slices(&self) -> impl ExactSizeIterator<Item = (u64, &'_ [u8])> {
+        self.sources.iter().map(|s| (s.id, s.cache.as_ref().map(|c| c.1.as_ref()).unwrap_or(&[])))
+    }
+}
+
 // Nibble
 #[cfg(feature = "nibble")]
 impl<'r, H: BuildHasher> Sources<'r, H> {
@@ -630,6 +646,25 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     #[inline]
     pub fn slice_slice(&self, id: u64, range: impl Into<Range>) -> Option<crate::nibble::Slice<'_, u8>> {
         Some(crate::nibble::Slice::with_raw_id(id, self.slice(id, range)?))
+    }
+
+
+
+    /// Iterate over all the sources in the Sources, by [`Slice`](crate::nibble::Slice).
+    ///
+    /// This function will not attempt to load parts of sources texts that aren't loaded yet. As
+    /// such, the returned slice is (if any) only the loaded part of the source.
+    ///
+    /// # Returns
+    /// An iterator yielding a [`Slice`](crate::nibble::Slice) for every source, spanning the part
+    /// of it that we were able to load.
+    ///
+    /// **Note:** if only a part of the slice is loaded and that
+    /// part does _not_ start at position 0, then any `loc`s produced by parsing the slice will
+    /// have that same offset and isn't usable for when you load everything!
+    #[inline(always)]
+    pub fn iter_slice_slices(&self) -> impl ExactSizeIterator<Item = crate::nibble::Slice<'_, u8>> {
+        self.iter_slices().map(|(id, s)| crate::nibble::Slice::with_raw_id(id, s))
     }
 }
 
