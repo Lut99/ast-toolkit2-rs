@@ -48,8 +48,10 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
         tokens.extend(quote! { let mut not_enough: ::std::option::Option<(ast_toolkit2::nibble::error::Needed, ::ast_toolkit2::loc::Loc)> = ::std::option::Option::None; });
 
         // Generate try-branches for all variants
-        let err =
-            tys::BranchErr(self.0.vars.into_iter().zip(&self.0.struct_impls).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect());
+        let err = tys::BranchErr(
+            self.0.recursive,
+            self.0.vars.into_iter().zip(&self.0.struct_impls).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
+        );
         let err_ident = Ident::new("err", Span::call_site());
         for (i, (var, struct_impl)) in self.0.vars.into_iter().zip(&self.0.struct_impls).enumerate() {
             // Skip is much easier here
@@ -99,6 +101,8 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
 /***** LIBRARY *****/
 /// Helper struct for generating any struct parser.
 pub struct BranchImpl<'f> {
+    /// Whether or not this impl is recursive.
+    recursive: bool,
     /// The list of variants to process.
     vars: &'f [VariantInfo],
     /// A `StructImpl` per variant.
@@ -110,17 +114,19 @@ impl<'f> BranchImpl<'f> {
     /// Constructor for a BranchImpl.
     ///
     /// # Arguments
+    /// - `recursive`: Whether the main type does auxillary type erasure or not.
     /// - `attrs`: The set of [`OuterAttr`]ibutes to scan and decide if we need to build a
     ///   TermImpl.
     /// - `variants`: The set of [`VariantInfo`]s of the variants to generate for.
     #[inline]
-    pub fn new(attrs: &'f [OuterAttr], variants: &'f [VariantInfo]) -> Result<Option<Self>, Error> {
+    pub fn new(recursive: bool, attrs: &'f [OuterAttr], variants: &'f [VariantInfo]) -> Result<Option<Self>, Error> {
         if OuterAttr::has_as(attrs).is_none() && OuterAttr::has_try_as(attrs).is_none() {
             Ok(Some(Self {
+                recursive,
                 vars: variants,
                 struct_impls: variants
                     .into_iter()
-                    .map(|v| StructImpl::new(&v.attrs, v.struct_ty, &v.fields))
+                    .map(|v| StructImpl::new(recursive, &v.attrs, v.struct_ty, &v.fields))
                     .collect::<Result<Vec<StructImpl<'f>>, Error>>()?,
             }))
         } else {
@@ -135,6 +141,7 @@ impl<'f> BranchImpl<'f> {
     #[inline(always)]
     pub fn fmt_ty(&self) -> FmtTyImpl<'_, 'f> {
         FmtTyImpl(tys::BranchFmt(
+            self.recursive,
             self.vars.into_iter().zip(self.struct_impls.iter()).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
         ))
     }
@@ -143,6 +150,7 @@ impl<'f> BranchImpl<'f> {
     #[inline(always)]
     pub fn err_ty(&self) -> ErrTyImpl<'_, 'f> {
         ErrTyImpl(tys::BranchErr(
+            self.recursive,
             self.vars.into_iter().zip(self.struct_impls.iter()).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
         ))
     }
@@ -154,6 +162,7 @@ impl<'f> BranchImpl<'f> {
     #[inline(always)]
     pub fn expects_impl(&self) -> ExpectsImpl<'_, 'f> {
         ExpectsImpl(tys::BranchFmt(
+            self.recursive,
             self.vars.into_iter().zip(self.struct_impls.iter()).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
         ))
     }

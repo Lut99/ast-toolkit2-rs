@@ -7,7 +7,7 @@
 //
 
 use std::convert::Infallible;
-use std::error;
+use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FResult};
 use std::sync::LazyLock;
 
@@ -214,9 +214,30 @@ branch_fmt_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
 
 
 /***** ERRORS *****/
+/// Defines an error that is type-erased.
+///
+/// It is literally a wrapper around [`Box`] for `dyn Error`, except that that doesn't implement
+/// [`Error`] because it isn't size. A shame.
+#[derive(Debug)]
+pub struct DynError(pub Box<dyn 'static + Error>);
+impl DynError {
+    /// Constructor for the DynError.
+    #[inline(always)]
+    pub fn new(err: impl 'static + Error) -> Self { Self(Box::new(err)) }
+}
+impl Display for DynError {
+    #[inline(always)]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FResult { self.0.fmt(f) }
+}
+impl Error for DynError {
+    #[inline(always)]
+    fn source(&self) -> Option<&(dyn Error + 'static)> { self.0.source() }
+}
+
+
+
 /// Defines errors when using `#[parse(try_as = ...)]` in the
 /// [`Parsable`](derive@super::super::Parsable) derivation macro.
-#[cfg(feature = "proc-macros")]
 #[derive(Debug, Eq, PartialEq)]
 pub enum TryAsError<E1, E2> {
     /// The parsing failed.
@@ -235,12 +256,12 @@ impl<E1: Display, E2: Display> Display for TryAsError<E1, E2> {
         }
     }
 }
-impl<E1: error::Error, E2: error::Error> error::Error for TryAsError<E1, E2> {
+impl<E1: Error, E2: Error> Error for TryAsError<E1, E2> {
     #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::Parse(err) => error::Error::source(err),
-            Self::TryFrom(err) => error::Error::source(err),
+            Self::Parse(err) => Error::source(err),
+            Self::TryFrom(err) => Error::source(err),
         }
     }
 }
@@ -273,9 +294,9 @@ macro_rules! error_impl {
                     }
                 }
             }
-            impl<$([<E $prev>]: error::Error,)* [<E $no>]: error::Error> error::Error for [<Error $no>]<$([<E $prev>],)* [<E $no>]> {
+            impl<$([<E $prev>]: Error,)* [<E $no>]: Error> Error for [<Error $no>]<$([<E $prev>],)* [<E $no>]> {
                 #[inline]
-                fn source(&self) -> Option<&(dyn 'static + error::Error)> {
+                fn source(&self) -> Option<&(dyn 'static + Error)> {
                     match self {
                         $(Self::[<Parser $prev>](err) => err.source(),)*
                         Self::[<Parser $no>](err) => err.source(),

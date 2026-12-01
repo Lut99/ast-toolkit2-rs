@@ -94,19 +94,20 @@ impl<'f> StructImpl<'f> {
     /// Constructor for a StructImpl.
     ///
     /// # Arguments
+    /// - `recursive`: Set if this type is recursive and we're doing type erasure.
     /// - `attrs`: The set of [`OuterAttr`]ibutes to scan and decide if we need to build a
     ///   TermImpl.
     /// - `struct_ty`: The [`StructTy`] encoding what kind of struct syntax was used.
     /// - `fields`: The set of [`Fields`] of the variant/struct to generate for.
     #[inline]
-    pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Self, Error> {
+    pub fn new<A: StructAttribute>(recursive: bool, attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Self, Error> {
         if let Some(term) = TermImpl::new(attrs, struct_ty, fields)? {
             Ok(Self::Term(term))
         } else if let Some(lit) = LitImpl::new(attrs, struct_ty, fields)? {
             Ok(Self::Lit(lit))
-        } else if let Some(as_ty) = AsTyImpl::new(attrs) {
+        } else if let Some(as_ty) = AsTyImpl::new(recursive, attrs) {
             Ok(Self::AsTy(as_ty))
-        } else if let Some(seq) = SeqImpl::new(attrs, struct_ty, fields) {
+        } else if let Some(seq) = SeqImpl::new(recursive, attrs, struct_ty, fields) {
             Ok(Self::Seq(seq))
         } else {
             panic!("Should never happen!")

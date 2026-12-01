@@ -30,7 +30,6 @@ pub trait StructAttribute: Attribute {
     fn has_as(attrs: &[Self]) -> Option<&Type>;
     fn has_expects(attrs: &[Self]) -> Option<&LitStr>;
     fn has_lit(attrs: &[Self]) -> Option<&LitStr>;
-    fn has_mod(attrs: &[Self]) -> Option<&Ident>;
     fn has_sep_check(attrs: &[Self]) -> Option<&LitStr>;
     fn has_term(attrs: &[Self]) -> Option<&LitStr>;
     fn has_try_as(attrs: &[Self]) -> Option<&Type>;
@@ -87,8 +86,8 @@ pub enum OuterAttr {
     Expects { what: LitStr },
     /// Represents that the struct is a literal.
     Lit { regex: LitStr },
-    /// Defines the name to use for the resulting module.
-    Mod { name: Ident },
+    /// Asserts that this type recursese and we want to employ type erasure here.
+    Recursive { what: LitStr },
     /// Represents that we check that a token is not continued by...
     SepCheck { regex: LitStr },
     /// Represents that the struct is a terminal.
@@ -100,6 +99,10 @@ pub enum OuterAttr {
 }
 
 // Checking
+impl OuterAttr {
+    #[inline]
+    pub fn has_recursive(attrs: &[Self]) -> bool { attrs.iter().any(|a| matches!(a, Self::Recursive { .. })) }
+}
 impl StructAttribute for OuterAttr {
     #[inline]
     fn has_as(attrs: &[Self]) -> Option<&Type> {
@@ -112,6 +115,7 @@ impl StructAttribute for OuterAttr {
     fn has_expects(attrs: &[Self]) -> Option<&LitStr> {
         attrs.iter().find_map(|a| match a {
             Self::Expects { what } => Some(what),
+            Self::Recursive { what } => Some(what),
             _ => None,
         })
     }
@@ -119,13 +123,6 @@ impl StructAttribute for OuterAttr {
     fn has_lit(attrs: &[Self]) -> Option<&LitStr> {
         attrs.iter().find_map(|a| match a {
             Self::Lit { regex } => Some(regex),
-            _ => None,
-        })
-    }
-    #[inline]
-    fn has_mod(attrs: &[Self]) -> Option<&Ident> {
-        attrs.iter().find_map(|a| match a {
-            Self::Mod { name } => Some(name),
             _ => None,
         })
     }
@@ -195,11 +192,6 @@ impl Attribute for OuterAttr {
         {
             return Err(Error::new(lit.span(), "`sep` can only be used with `term`"));
         }
-        if let Some(md) = Self::has_mod(attrs)
-            && (Self::has_term(attrs).is_some() || Self::has_lit(attrs).is_some())
-        {
-            return Err(Error::new(md.span(), "`mod` can only be used without `term` or `sep`"));
-        }
         Ok(())
     }
 }
@@ -218,9 +210,9 @@ impl Parse for OuterAttr {
         } else if ident == "lit" || ident == "literal" {
             input.parse::<Token![=]>()?;
             Ok(Self::Lit { regex: input.parse()? })
-        } else if ident == "mod" || ident == "module" {
+        } else if ident == "recursive" {
             input.parse::<Token![=]>()?;
-            Ok(Self::Mod { name: input.parse()? })
+            Ok(Self::Recursive { what: input.parse()? })
         } else if ident == "term" || ident == "terminal" {
             input.parse::<Token![=]>()?;
             Ok(Self::Term { tag: input.parse()? })
@@ -247,8 +239,6 @@ pub enum VariantAttr {
     Expects { what: LitStr },
     /// Represents that the struct is a literal.
     Lit { regex: LitStr },
-    /// Defines the name to use for the resulting module.
-    Mod { name: Ident },
     /// Represents that we check that a token is not continued by...
     SepCheck { regex: LitStr },
     /// It's to skip.
@@ -278,13 +268,6 @@ impl StructAttribute for VariantAttr {
     fn has_lit(attrs: &[Self]) -> Option<&LitStr> {
         attrs.iter().find_map(|a| match a {
             Self::Lit { regex } => Some(regex),
-            _ => None,
-        })
-    }
-    #[inline]
-    fn has_mod(attrs: &[Self]) -> Option<&Ident> {
-        attrs.iter().find_map(|a| match a {
-            Self::Mod { name } => Some(name),
             _ => None,
         })
     }
@@ -327,11 +310,6 @@ impl Attribute for VariantAttr {
         {
             return Err(Error::new(lit.span(), "`sep` can only be used with `term`"));
         }
-        if let Some(md) = Self::has_mod(attrs)
-            && (Self::has_term(attrs).is_some() || Self::has_lit(attrs).is_some())
-        {
-            return Err(Error::new(md.span(), "`mod` can only be used without `term` or `sep`"));
-        }
         Ok(())
     }
 }
@@ -347,9 +325,6 @@ impl Parse for VariantAttr {
         } else if ident == "lit" || ident == "literal" {
             input.parse::<Token![=]>()?;
             Ok(Self::Lit { regex: input.parse()? })
-        } else if ident == "mod" || ident == "module" {
-            input.parse::<Token![=]>()?;
-            Ok(Self::Mod { name: input.parse()? })
         } else if ident == "term" || ident == "terminal" {
             input.parse::<Token![=]>()?;
             Ok(Self::Term { tag: input.parse()? })

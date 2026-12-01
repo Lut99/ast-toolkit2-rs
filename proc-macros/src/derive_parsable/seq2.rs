@@ -60,13 +60,13 @@ impl<'f> ToTokens for ExpectsImpl<'f> {
 }
 
 /// Generates the parser implementation for [`SeqImpl`].
-pub struct ParseImpl<'p, 'f>(Option<&'p Ident>, StructTy, &'f [FieldInfo]);
-impl<'p, 'f> ToTokens for ParseImpl<'p, 'f> {
+pub struct ParseImpl<'p, 'a, 'f>(Option<&'p Ident>, &'a SeqImpl<'f>);
+impl<'p, 'a, 'f> ToTokens for ParseImpl<'p, 'a, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Go through all of the (unskipped) fields and generate impls for them
-        let err = tys::SeqErr(self.2);
-        for (i, field) in self.2.into_iter().enumerate() {
+        let err = tys::SeqErr(self.1.recursive, self.1.fields);
+        for (i, field) in self.1.fields.into_iter().enumerate() {
             // If it's skipped, generate the default instead
             let name = &field.name;
             let ty = &field.parsed_ty();
@@ -128,8 +128,8 @@ impl<'p, 'f> ToTokens for ParseImpl<'p, 'f> {
 
         // Build the final call
         let extra_path = ExtraPath(self.0);
-        let fields = self.2.into_iter().map(|f| &f.name).collect::<Punctuated<&Ident, Token![,]>>();
-        match self.1 {
+        let fields = self.1.fields.into_iter().map(|f| &f.name).collect::<Punctuated<&Ident, Token![,]>>();
+        match self.1.struct_ty {
             StructTy::Named => tokens.extend(quote! { (Self #extra_path { #fields }, rem) }),
             StructTy::Unnamed => tokens.extend(quote! { (Self #extra_path(#fields), rem) }),
             StructTy::Unit => tokens.extend(quote! { (Self #extra_path, rem) }),
@@ -144,6 +144,8 @@ impl<'p, 'f> ToTokens for ParseImpl<'p, 'f> {
 /***** LIBRARY *****/
 /// Helper struct for generating sequence implementations.
 pub struct SeqImpl<'f> {
+    /// Whether the main type does auxillary type erasure or not.
+    recursive: bool,
     /// Any overriding expects-strings.
     expects:   Option<&'f LitStr>,
     /// The type of the struct.
@@ -157,15 +159,16 @@ impl<'f> SeqImpl<'f> {
     /// Constructor for a SeqImpl.
     ///
     /// # Arguments
+    /// - `recursive`: Whether the main type does auxillary type erasure or not.
     /// - `attrs`: The list attributes to get some toplevel options of.
     /// - `struct_ty`: The type of struct syntax used.
     /// - `fields`: The fields for which to derive the sequence.
     #[inline]
-    pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Option<Self> {
+    pub fn new<A: StructAttribute>(recursive: bool, attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Option<Self> {
         // Consider if this is a struct
         if A::has_lit(attrs).is_none() && A::has_term(attrs).is_none() && A::has_as(attrs).is_none() && A::has_try_as(attrs).is_none() {
             let expects = A::has_expects(attrs);
-            Some(Self { expects, struct_ty, fields })
+            Some(Self { recursive, expects, struct_ty, fields })
         } else {
             None
         }
@@ -178,13 +181,15 @@ impl<'f> SeqImpl<'f> {
     #[inline]
     pub fn fmt_ty(&self) -> FmtTyImpl<'f> {
         FmtTyImpl(
-            self.expects.map(ExpectsStringOrFormatter::Expects).unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(self.fields))),
+            self.expects
+                .map(ExpectsStringOrFormatter::Expects)
+                .unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(self.recursive, self.fields))),
         )
     }
 
     /// The type of the error for this implementation.
     #[inline(always)]
-    pub const fn err_ty(&self) -> ErrTyImpl<'f> { ErrTyImpl(tys::SeqErr(self.fields)) }
+    pub const fn err_ty(&self) -> ErrTyImpl<'f> { ErrTyImpl(tys::SeqErr(self.recursive, self.fields)) }
 }
 
 // Subdivisions - Impls
@@ -193,11 +198,13 @@ impl<'f> SeqImpl<'f> {
     #[inline]
     pub fn expects_impl(&self) -> ExpectsImpl<'f> {
         ExpectsImpl(
-            self.expects.map(ExpectsStringOrFormatter::Expects).unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(self.fields))),
+            self.expects
+                .map(ExpectsStringOrFormatter::Expects)
+                .unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(self.recursive, self.fields))),
         )
     }
 
     /// Generates the `parse()`-impl for this SeqImpl.
     #[inline(always)]
-    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, 'f> { ParseImpl(extra_path, self.struct_ty, self.fields) }
+    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'f> { ParseImpl(extra_path, self) }
 }

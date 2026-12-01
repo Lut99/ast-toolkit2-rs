@@ -5,6 +5,8 @@
 //!   Contains [`ToTokens]` generators for building formatter- and error type references.
 //
 
+use std::fmt::Display;
+
 use proc_macro2::{Punct, Spacing, Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::Ident;
@@ -28,10 +30,51 @@ impl Skippable for FieldInfo {
 
 
 
+enum RecursiveOrGenerator<'a, F> {
+    Recursive(bool),
+    Generator(Generator<'a, F>),
+}
+impl<'a, F: Skippable> ToTokens for RecursiveOrGenerator<'a, F> {
+    #[inline]
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        match self {
+            Self::Recursive(false) => tokens.extend(quote! { ::std::boxed::Box<dyn ::std::fmt::Display> }),
+            Self::Recursive(true) => tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError }),
+            Self::Generator(g) => g.to_tokens(tokens),
+        }
+    }
+}
+
+
+
+#[derive(Clone, Copy)]
+enum GeneratorTy {
+    SeqFmt,
+    BranchFmt,
+    Error,
+}
+impl GeneratorTy {
+    #[inline(always)]
+    const fn is_err(&self) -> bool { matches!(self, Self::Error) }
+}
+impl Display for GeneratorTy {
+    #[inline]
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SeqFmt => write!(f, "SeqFormatter"),
+            Self::BranchFmt => write!(f, "BranchFormatter"),
+            Self::Error => write!(f, "Error"),
+        }
+    }
+}
+
+
+
 struct Generator<'a, F> {
+    recursive: bool,
     fields: &'a [F],
     elem_fn: for<'b> fn(&'b F, &'b mut TokenStream2),
-    name_fn: fn(usize) -> String,
+    ty: GeneratorTy,
     use_parens_instead_of_chevrons: bool,
 }
 impl<'a, F: Skippable> ToTokens for Generator<'a, F> {
@@ -41,7 +84,15 @@ impl<'a, F: Skippable> ToTokens for Generator<'a, F> {
         if let Some(only) = iter.next()
             && iter.next().is_none()
         {
-            (self.elem_fn)(only, tokens);
+            let mut res = TokenStream2::new();
+            (self.elem_fn)(only, &mut res);
+            if self.recursive && !self.ty.is_err() {
+                tokens.extend(quote! { ::std::boxed::Box::new(#res) as ::std::boxed::Box<dyn ::std::fmt::Display> });
+            } else if self.recursive {
+                tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(#res) });
+            } else {
+                tokens.extend(res);
+            }
             return;
         }
 
@@ -66,9 +117,10 @@ impl<'a, F: Skippable> ToTokens for Generator<'a, F> {
             if iter.peek().is_some() {
                 // There's two more. Recurse instead of writing the sixteenth
                 Generator {
+                    recursive: self.recursive,
                     fields: &self.fields[i..],
                     elem_fn: self.elem_fn,
-                    name_fn: self.name_fn,
+                    ty: self.ty,
                     use_parens_instead_of_chevrons: self.use_parens_instead_of_chevrons,
                 }
                 .to_tokens(&mut res);
@@ -80,11 +132,21 @@ impl<'a, F: Skippable> ToTokens for Generator<'a, F> {
         };
 
         // Now write the total picture
-        let name = (self.name_fn)(total);
+        let name = format!("{}{}", self.ty, total);
         let name = Ident::new(&name, Span::call_site());
         if self.use_parens_instead_of_chevrons {
-            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#name(#res) });
+            if self.recursive && !self.ty.is_err() {
+                tokens.extend(
+                    quote! { ::std::boxed::Box::new(::ast_toolkit2::nibble::macros::#name(#res)) as ::std::boxed::Box<dyn ::std::fmt::Display> },
+                );
+            } else if self.recursive {
+                tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(::ast_toolkit2::nibble::macros::#name(#res)) });
+            } else {
+                tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#name(#res) });
+            }
         } else {
+            #[cfg(debug_assertions)]
+            assert!(!self.recursive);
             tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#name<#res> });
         }
     }
@@ -96,7 +158,7 @@ impl<'a, F: Skippable> ToTokens for Generator<'a, F> {
 
 /***** LIBRARY *****/
 /// A helper type that allows one to correctly generate formatter references for sequences.
-pub struct SeqFmt<'f>(pub &'f [FieldInfo]);
+pub struct SeqFmt<'f>(pub bool, pub &'f [FieldInfo]);
 
 // Subdivisions
 impl<'f> SeqFmt<'f> {
@@ -104,14 +166,19 @@ impl<'f> SeqFmt<'f> {
     /// possible nesting them, for type reasons.
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
-        Generator {
-            fields: self.0,
-            elem_fn: |field, tokens| {
-                let ty = field.parsed_ty();
-                tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter });
-            },
-            name_fn: |i| format!("SeqFormatter{i}"),
-            use_parens_instead_of_chevrons: false,
+        if self.0 {
+            RecursiveOrGenerator::Recursive(false)
+        } else {
+            RecursiveOrGenerator::Generator(Generator {
+                recursive: false,
+                fields: self.1,
+                elem_fn: |field, tokens| {
+                    let ty = field.parsed_ty();
+                    tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter });
+                },
+                ty: GeneratorTy::SeqFmt,
+                use_parens_instead_of_chevrons: false,
+            })
         }
     }
 
@@ -120,12 +187,13 @@ impl<'f> SeqFmt<'f> {
     #[inline(always)]
     pub fn constr(&self) -> impl ToTokens {
         Generator {
-            fields: self.0,
+            recursive: self.0,
+            fields: self.1,
             elem_fn: |field, tokens| {
                 let ty = field.parsed_ty();
                 tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects() });
             },
-            name_fn: |i| format!("SeqFormatter{i}"),
+            ty: GeneratorTy::SeqFmt,
             use_parens_instead_of_chevrons: true,
         }
     }
@@ -134,7 +202,7 @@ impl<'f> SeqFmt<'f> {
 
 
 /// A helper type that allows one to correctly generate formatter references for branches.
-pub struct BranchFmt<'a, 'f>(pub Vec<&'a StructImpl<'f>>);
+pub struct BranchFmt<'a, 'f>(pub bool, pub Vec<&'a StructImpl<'f>>);
 
 // Subdivisions
 impl<'a, 'f> BranchFmt<'a, 'f> {
@@ -142,13 +210,18 @@ impl<'a, 'f> BranchFmt<'a, 'f> {
     /// possible nesting them, for type reasons.
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
-        Generator {
-            fields: &self.0,
-            elem_fn: |struct_impl, tokens| {
-                struct_impl.fmt_ty().to_tokens(tokens);
-            },
-            name_fn: |i| format!("BranchFormatter{i}"),
-            use_parens_instead_of_chevrons: false,
+        if self.0 {
+            RecursiveOrGenerator::Recursive(false)
+        } else {
+            RecursiveOrGenerator::Generator(Generator {
+                recursive: false,
+                fields: &self.1,
+                elem_fn: |struct_impl, tokens| {
+                    struct_impl.fmt_ty().to_tokens(tokens);
+                },
+                ty: GeneratorTy::BranchFmt,
+                use_parens_instead_of_chevrons: false,
+            })
         }
     }
 
@@ -157,11 +230,12 @@ impl<'a, 'f> BranchFmt<'a, 'f> {
     #[inline(always)]
     pub fn constr(&self) -> impl ToTokens {
         Generator {
-            fields: &self.0,
+            recursive: self.0,
+            fields: &self.1,
             elem_fn: |struct_impl, tokens| {
                 struct_impl.expects_impl().to_tokens(tokens);
             },
-            name_fn: |i| format!("BranchFormatter{i}"),
+            ty: GeneratorTy::BranchFmt,
             use_parens_instead_of_chevrons: true,
         }
     }
@@ -170,27 +244,35 @@ impl<'a, 'f> BranchFmt<'a, 'f> {
 
 
 /// A helper type that allows one to correctly generate error references.
-pub struct SeqErr<'f>(pub &'f [FieldInfo]);
+pub struct SeqErr<'f>(pub bool, pub &'f [FieldInfo]);
 
 // Subdivisions
 impl<'f> SeqErr<'f> {
     /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
     /// possible nesting them, for type reasons.
+    ///
+    /// # Arguments
+    /// - `recursive`: Whether the parent is recursive and will, therefore, erase all types.
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
-        Generator {
-            fields: self.0,
-            elem_fn: |field, tokens| {
-                let ty = field.parsed_ty();
-                if field.try_as {
-                    let og_ty = &field.ty;
-                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TryAsError<<#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error, <#og_ty as ::std::convert::TryFrom<#ty>>::Error> });
-                } else {
-                    tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error });
-                }
-            },
-            name_fn: |i| format!("Error{i}"),
-            use_parens_instead_of_chevrons: false,
+        if self.0 {
+            RecursiveOrGenerator::Recursive(true)
+        } else {
+            RecursiveOrGenerator::Generator(Generator {
+                recursive: false,
+                fields: self.1,
+                elem_fn: |field, tokens| {
+                    let ty = field.parsed_ty();
+                    if field.try_as {
+                        let og_ty = &field.ty;
+                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TryAsError<<#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error, <#og_ty as ::std::convert::TryFrom<#ty>>::Error> });
+                    } else {
+                        tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error });
+                    }
+                },
+                ty: GeneratorTy::Error,
+                use_parens_instead_of_chevrons: false,
+            })
         }
     }
 
@@ -206,19 +288,104 @@ impl<'f> SeqErr<'f> {
     where
         'f: 'i,
     {
-        struct Generator<'i>(&'i Ident, &'i FieldInfo, bool, usize, usize);
+        struct Generator<'i>(bool, &'i Ident, &'i FieldInfo, bool, usize, usize);
         impl<'i> ToTokens for Generator<'i> {
             fn to_tokens(&self, tokens: &mut TokenStream2) {
-                let Self(ident, info, try_as_error, i, total) = self;
+                let Self(recursive, ident, info, try_as_error, i, total) = self;
 
                 // Don't bother if there's only 1 left
                 if *total == 1 {
-                    if info.try_as {
+                    let res = if info.try_as {
                         if *try_as_error {
-                            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TryAsError::Parse(#ident) });
+                            quote! { ::ast_toolkit2::nibble::macros::TryAsError::Parse(#ident) }
                         } else {
-                            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TryAsError::TryAs(#ident) });
+                            quote! { ::ast_toolkit2::nibble::macros::TryAsError::TryAs(#ident) }
                         }
+                    } else {
+                        quote! { #ident }
+                    };
+                    if *recursive {
+                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(#res) });
+                    } else {
+                        tokens.extend(res);
+                    }
+                    return;
+                }
+
+                // Do we write the inner or outer type?
+                if *total <= 16 || *i < 15 {
+                    let err = Ident::new(&format!("Error{}", (*total).min(16)), Span::call_site());
+                    let var = Ident::new(&format!("Parser{}", i % 16 + 1), Span::call_site());
+                    let res = if info.try_as {
+                        if *try_as_error {
+                            quote! { ::ast_toolkit2::nibble::macros::#err::#var(::ast_toolkit2::nibble::macros::TryAsError::Parse(#ident)) }
+                        } else {
+                            quote! { ::ast_toolkit2::nibble::macros::#err::#var(::ast_toolkit2::nibble::macros::TryAsError::TryAs(#ident)) }
+                        }
+                    } else {
+                        quote! { ::ast_toolkit2::nibble::macros::#err::#var(#ident) }
+                    };
+                    if *recursive {
+                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(#res) });
+                    } else {
+                        tokens.extend(res)
+                    }
+                } else {
+                    let res = Self(*recursive, ident, info, *try_as_error, *i - 15, *total - 15).into_token_stream();
+                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::Error16::Parser16(#res) });
+                }
+            }
+        }
+
+        Generator(self.0, err, &self.1[nth], try_as_error, nth, self.1.into_iter().filter(|f| !f.skip).count())
+    }
+}
+
+
+
+/// A helper type that allows one to correctly generate error references.
+pub struct BranchErr<'a, 'f>(pub bool, pub Vec<&'a StructImpl<'f>>);
+
+// Subdivisions
+impl<'a, 'f> BranchErr<'a, 'f> {
+    /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
+    /// possible nesting them, for type reasons.
+    #[inline(always)]
+    pub fn ty(&self) -> impl ToTokens {
+        if self.0 {
+            RecursiveOrGenerator::Recursive(true)
+        } else {
+            RecursiveOrGenerator::Generator(Generator {
+                recursive: false,
+                fields: &self.1,
+                elem_fn: |struct_impl, tokens| struct_impl.err_ty().to_tokens(tokens),
+                ty: GeneratorTy::Error,
+                use_parens_instead_of_chevrons: false,
+            })
+        }
+    }
+
+    /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
+    /// possible nesting them, for construction reasons.
+    ///
+    /// # Arguments
+    /// - `err`: The identifier of the error to put in the variable.
+    /// - `try_as_error`: Whether or not this failed on conversion (true) or on parsing (false).
+    /// - `nth`: The index of the failed parser in the total sequence of parsers.
+    #[inline(always)]
+    pub fn constr<'i>(&self, err: &'i Ident, try_as_error: bool, nth: usize) -> impl 'i + ToTokens
+    where
+        'f: 'i,
+    {
+        struct Generator<'i>(bool, &'i Ident, bool, usize, usize);
+        impl<'i> ToTokens for Generator<'i> {
+            fn to_tokens(&self, tokens: &mut TokenStream2) {
+                let Self(recursive, ident, try_as_error, i, total) = self;
+
+                // Don't bother if there's only 1 left
+                if *total == 1 {
+                    if *recursive {
+                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(#ident) });
                     } else {
                         tokens.extend(quote! { #ident });
                     }
@@ -229,85 +396,19 @@ impl<'f> SeqErr<'f> {
                 if *total <= 16 || *i < 15 {
                     let err = Ident::new(&format!("Error{}", (*total).min(16)), Span::call_site());
                     let var = Ident::new(&format!("Parser{}", i % 16 + 1), Span::call_site());
-                    if info.try_as {
-                        if *try_as_error {
-                            tokens.extend(
-                                quote! { ::ast_toolkit2::nibble::macros::#err::#var(::ast_toolkit2::nibble::macros::TryAsError::Parse(#ident)) },
-                            );
-                        } else {
-                            tokens.extend(
-                                quote! { ::ast_toolkit2::nibble::macros::#err::#var(::ast_toolkit2::nibble::macros::TryAsError::TryAs(#ident)) },
-                            );
-                        }
+                    if *recursive {
+                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(::ast_toolkit2::nibble::macros::#err::#var(#ident)) });
                     } else {
                         tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#err::#var(#ident) });
                     }
                 } else {
-                    let res = Self(ident, info, *try_as_error, *i - 15, *total - 15).into_token_stream();
+                    let res = Self(*recursive, ident, *try_as_error, *i - 15, *total - 15).into_token_stream();
                     tokens.extend(quote! { ::ast_toolkit2::nibble::macros::Error16::Parser16(#res) });
                 }
             }
         }
 
-        Generator(err, &self.0[nth], try_as_error, nth, self.0.into_iter().filter(|f| !f.skip).count())
-    }
-}
-
-
-
-/// A helper type that allows one to correctly generate error references.
-pub struct BranchErr<'a, 'f>(pub Vec<&'a StructImpl<'f>>);
-
-// Subdivisions
-impl<'a, 'f> BranchErr<'a, 'f> {
-    /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
-    /// possible nesting them, for type reasons.
-    #[inline(always)]
-    pub fn ty(&self) -> impl ToTokens {
-        Generator {
-            fields: &self.0,
-            elem_fn: |struct_impl, tokens| struct_impl.err_ty().to_tokens(tokens),
-            name_fn: |i| format!("Error{i}"),
-            use_parens_instead_of_chevrons: false,
-        }
-    }
-
-    /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
-    /// possible nesting them, for construction reasons.
-    ///
-    /// # Arguments
-    /// - `err`: The identifier of the error to put in the variable.
-    /// - `try_as_error`: Whether or not this failed on conversion (true) or on parsing (false).
-    /// - `nth`: The index of the failed parser in the total sequence of parsers.
-    #[inline(always)]
-    pub fn constr<'i>(&self, err: &'i Ident, try_as_error: bool, nth: usize) -> impl 'i + ToTokens
-    where
-        'f: 'i,
-    {
-        struct Generator<'i>(&'i Ident, bool, usize, usize);
-        impl<'i> ToTokens for Generator<'i> {
-            fn to_tokens(&self, tokens: &mut TokenStream2) {
-                let Self(ident, try_as_error, i, total) = self;
-
-                // Don't bother if there's only 1 left
-                if *total == 1 {
-                    tokens.extend(quote! { #ident });
-                    return;
-                }
-
-                // Do we write the inner or outer type?
-                if *total <= 16 || *i < 15 {
-                    let err = Ident::new(&format!("Error{}", (*total).min(16)), Span::call_site());
-                    let var = Ident::new(&format!("Parser{}", i % 16 + 1), Span::call_site());
-                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#err::#var(#ident) });
-                } else {
-                    let res = Self(ident, *try_as_error, *i - 15, *total - 15).into_token_stream();
-                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::Error16::Parser16(#res) });
-                }
-            }
-        }
-
-        Generator(err, try_as_error, nth, self.0.len())
+        Generator(self.0, err, try_as_error, nth, self.1.len())
     }
 }
 
@@ -349,7 +450,7 @@ mod tests {
 
         // TODO make this nicer than a string comp one day
         assert_eq!(
-            SeqErr(&fields).ty().into_token_stream().to_string(),
+            SeqErr(false, &fields).ty().into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 < < u0 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error \
              , < u1 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u2 as :: ast_toolkit2 :: nibble :: \
              Parsable < :: std :: primitive :: u8 >> :: Error , < u3 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
@@ -397,11 +498,11 @@ mod tests {
              ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error > > > > >"
         );
         assert_eq!(
-            SeqErr(&fields).constr(&Ident::new("err", Span::call_site()), false, 16).into_token_stream().to_string(),
+            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, 16).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser2 (err))"
         );
         assert_eq!(
-            SeqErr(&fields).constr(&Ident::new("err", Span::call_site()), false, 33).into_token_stream().to_string(),
+            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, 33).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: \
              ast_toolkit2 :: nibble :: macros :: Error16 :: Parser4 (err)))"
         );
@@ -431,7 +532,7 @@ mod tests {
             .collect::<Vec<FieldInfo>>();
 
         assert_eq!(
-            SeqErr(&fields).ty().into_token_stream().to_string(),
+            SeqErr(false, &fields).ty().into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 < < u0 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error \
              , < u1 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u2 as :: ast_toolkit2 :: nibble :: \
              Parsable < :: std :: primitive :: u8 >> :: Error , < u3 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
@@ -456,7 +557,7 @@ mod tests {
              Parsable < :: std :: primitive :: u8 >> :: Error > >"
         );
         assert_eq!(
-            SeqErr(&fields).constr(&Ident::new("err", Span::call_site()), false, 30).into_token_stream().to_string(),
+            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, 30).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (err))"
         );
     }

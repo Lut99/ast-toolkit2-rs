@@ -82,14 +82,15 @@ impl<'f> EnumImpl<'f> {
     /// Constructor for a EnumImpl.
     ///
     /// # Arguments
+    /// - `recursive`: Whether the main type does auxillary type erasure or not.
     /// - `attrs`: The set of [`OuterAttr`]ibutes to scan and decide if we need to build a
     ///   TermImpl.
     /// - `vars`: The set of [`VariantInfo`]s of the variants to generate for.
     #[inline]
-    pub fn new(attrs: &'f [OuterAttr], vars: &'f [VariantInfo]) -> Result<Self, Error> {
-        if let Some(as_ty) = AsTyImpl::new(attrs) {
+    pub fn new(recursive: bool, attrs: &'f [OuterAttr], vars: &'f [VariantInfo]) -> Result<Self, Error> {
+        if let Some(as_ty) = AsTyImpl::new(recursive, attrs) {
             Ok(Self::AsTy(as_ty))
-        } else if let Some(seq) = BranchImpl::new(attrs, vars)? {
+        } else if let Some(seq) = BranchImpl::new(recursive, attrs, vars)? {
             Ok(Self::Branch(seq))
         } else {
             panic!("Should never happen!")

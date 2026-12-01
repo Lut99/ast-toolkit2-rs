@@ -186,24 +186,6 @@ assert_eq!(CommaDot::parse(input1), Ok((
 )));
 ```
 
-### Auxillary type generation
-In order to properly implement parsers for complex types, additional types are needed to generate -
-in particular, a custom error type and custom formatter are necessary for `Parsable`.
-
-These are, by default, placed in a module that has the same name as your struct but in
-`snake_case`, and are then called `snake_case::Error` and `snake_case::Formatter`, respectively. If
-you want to change the name of the generate module, use `#[parse(mod = ...)]` instead.
-
-For enum variants, a nested module _within_ the main module is placed for its additionally
-generated error type and formatter. The naming scheme of this module is the same, but now it's
-`snake_case` for the variant name; and, likewise, it can be changed by adding `#[parse(mod = ...)]`
-on the variant.
-> Note: when generating complex enum variants, there is even a new type generated that implements
-  `Parsable` for the whole variant, which is then later put in the actual variant.
-
-Note, however, that the macro attempts to avoid generating auxillary types when it can to keep the
-name space- and set of generated tokens as small as possible.
-
 ## Literals
 To parse a literal, first accept that your type must have a fixed structure: it must either be in
 struct-syntax with precisely one field name `value`, and one field name `loc`; or it must be in
@@ -350,6 +332,39 @@ struct Dot(Loc);
 let input1 = Slice::with_raw_id(0, b".");
 assert_eq!(Foo::parse(input1), Ok((Foo(Loc::encapsulate_range(0, ..1)), input1.slice(1..))));
 ```
+
+### A note on recursion
+If your AST is recursive, then automatically generating all implementations for all nodes will give
+rise to "overflow while evaluating requirement..." errors in the compiler. This because the
+auxillary types start to depend on each other.
+
+To solve, use the following attribute to use dynamic objects (`Box<dyn Formatter>` and
+`Box<dyn Error>`) instead:
+```ignore
+use ast_toolkit2::loc::Loc;
+use ast_toolkit2::nibble::{Slice, Parsable};
+
+#[derive(Parsable)]
+struct Recursive1(Foo, Option<Recursive2>);
+
+#[derive(Parsable)]
+#[parse(recursive = "more of the same")]
+struct Recursive2(Box<Recursive1>);
+
+#[derive(Parsable)]
+#[parse(term = "foo")]
+struct Foo(Loc);
+
+let input1 = Slice::with_raw_id(0, b"foofoo");
+assert_eq!(Recursive1::parse(input1), Ok((Recursive1(Foo(Loc::encapsulate_range(0, ..3)), Some(Recursive2(Box::new(Recursive1(Foo(Loc::encapsulate_range(0, 3..6)), None))))), input1.slice(6..))));
+```
+
+Here, the `...` in `#[parse(recursive = ...)]` is an [expects-string](expects-strings) as normal.
+It is specified here because it's mandatory for recursive types to prevent infinite expects-string
+generation.
+
+Because literals and terminals do not contain nested types, the
+`#[parse(recursive = ...)]`-attribute is ignored for those.
 
 ### Interaction with `Node`
 Note that `#[parse(lit = "...")]` and `#[parse(term = "...")]` are actually also read from the

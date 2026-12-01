@@ -68,6 +68,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
     // Collect some general information
     let DeriveInput { attrs, vis: _, ident, mut generics, data } = syn::parse2(item)?;
     let attrs: Vec<OuterAttr> = parse_parse_attrs(&attrs)?;
+    let recursive = OuterAttr::has_recursive(&attrs);
 
     // Handle each one individually
     match data {
@@ -77,7 +78,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             let fields = s.fields.into_iter().enumerate().map(FieldInfo::try_from).collect::<Result<Vec<FieldInfo>, Error>>()?;
 
             // Just build a giant-ass struct out of it
-            let struct_impl = StructImpl::new(&attrs, struct_ty, &fields)?;
+            let struct_impl = StructImpl::new(recursive, &attrs, struct_ty, &fields)?;
 
             // Prepare generics
             inject_parsable_bound(&mut generics);
@@ -110,7 +111,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             let vars = e.variants.into_iter().map(VariantInfo::try_from).collect::<Result<Vec<VariantInfo>, Error>>()?;
 
             // Just build a giant-ass struct out of it
-            let enum_impl = EnumImpl::new(&attrs, &vars)?;
+            let enum_impl = EnumImpl::new(recursive, &attrs, &vars)?;
 
             // Prepare generics
             inject_parsable_bound(&mut generics);

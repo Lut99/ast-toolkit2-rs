@@ -97,6 +97,15 @@ impl From<Comma> for Dot {
 
 
 
+#[derive(Debug, Eq, PartialEq, Parsable)]
+struct Recursive1(Dot, Option<Recursive2>);
+
+#[derive(Debug, Eq, PartialEq, Parsable)]
+#[parse(recursive = "howdy")]
+struct Recursive2(Box<Recursive1>);
+
+
+
 
 
 /***** TESTS *****/
@@ -339,4 +348,19 @@ fn test_struct_parsable_punct_term() {
     assert_eq!(Dot::parse(input3), Ok((Dot(TestLoc::from(Loc::encapsulate_range(0, 0..1))), input3.slice(1..))));
     assert_eq!(Dot::parse(input4), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, ..1))));
     assert_eq!(Dot::parse(input5), Err(NibbleError::NotEnough("\".\"", Needed::Bounded(1, 1), Loc::encapsulate_range(0, ()))));
+}
+
+#[test]
+fn test_struct_recursive() {
+    let input1 = Slice::with_raw_id(0, b"..");
+    assert_eq!(
+        Recursive1::parse(input1).unwrap_or_else(|_| panic!("Somehow, the parser failed ://")),
+        (
+            Recursive1(
+                Dot(TestLoc::from(Loc::encapsulate_range(0, ..1))),
+                Some(Recursive2(Box::new(Recursive1(Dot(TestLoc::from(Loc::encapsulate_range(0, 1..2))), None))))
+            ),
+            input1.slice(2..)
+        )
+    );
 }

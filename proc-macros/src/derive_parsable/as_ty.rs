@@ -25,26 +25,34 @@ enum ExpectsStringOrFormatter<'f> {
 
 /***** SUBDIVISIONS *****/
 /// Generates the formatter type for [`AsTyImpl`].
-pub struct FmtTyImpl<'f>(ExpectsStringOrFormatter<'f>);
+pub struct FmtTyImpl<'f>(bool, ExpectsStringOrFormatter<'f>);
 impl<'f> ToTokens for FmtTyImpl<'f> {
     #[inline]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
-        match self.0 {
+        match self.1 {
             ExpectsStringOrFormatter::Expects(_) => tokens.extend(quote! { &'static ::std::primitive::str }),
             ExpectsStringOrFormatter::Formatter(ty) => {
-                tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter })
+                if self.0 {
+                    tokens.extend(quote! { ::std::boxed::Box<dyn ::std::fmt::Display> })
+                } else {
+                    tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter })
+                }
             },
         }
     }
 }
 
 /// Generates the error type for [`AsTyImpl`].
-pub struct ErrTyImpl<'f>(&'f Type, bool);
+pub struct ErrTyImpl<'f>(bool, &'f Type, bool);
 impl<'f> ToTokens for ErrTyImpl<'f> {
     #[inline]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
-        let ty = self.0;
-        if self.1 {
+        if self.0 {
+            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError });
+            return;
+        }
+        let ty = self.1;
+        if self.2 {
             // Wrap it in the TryAs error
             tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TryAsError<<#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error, <Self as ::std::convert::TryFrom<#ty>>::Error> });
         } else {
@@ -56,14 +64,19 @@ impl<'f> ToTokens for ErrTyImpl<'f> {
 
 
 /// Generates the formatter constructor for [`AsTyImpl`].
-pub struct ExpectsImpl<'f>(ExpectsStringOrFormatter<'f>);
+pub struct ExpectsImpl<'f>(bool, ExpectsStringOrFormatter<'f>);
 impl<'f> ToTokens for ExpectsImpl<'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
-        match self.0 {
+        match self.1 {
             ExpectsStringOrFormatter::Expects(e) => e.to_tokens(tokens),
             ExpectsStringOrFormatter::Formatter(ty) => {
-                tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects() })
+                let res = quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects() };
+                if self.0 {
+                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(#res) });
+                } else {
+                    tokens.extend(res);
+                }
             },
         }
     }
@@ -76,27 +89,53 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Write the other parse
         let ty = self.0.parsed_ty;
-        if self.0.try_as {
-            tokens.extend(quote! {
-                let (res, rem) = ::ast_toolkit2::nibble::error::ResultExt::map_nerr(
+        let parse = if self.0.try_as {
+            quote! {
+                ::ast_toolkit2::nibble::error::ResultExt::map_nerr(
                     <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::parse(rem),
                     ::ast_toolkit2::nibble::macros::TryAsError::Parse
-                )?;
-            });
+                )
+            }
         } else {
-            tokens.extend(quote! {
-                let (res, rem) = <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::parse(rem)?;
-            });
-        }
+            quote! {
+                <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::parse(rem)
+            }
+        };
+        let parse = if self.0.recursive {
+            quote! {
+                ::ast_toolkit2::nibble::error::ResultExt::map_nerr(
+                    #parse,
+                    ::ast_toolkit2::nibble::macros::DynError::new,
+                )
+            }
+        } else {
+            parse
+        };
+        tokens.extend(quote! {
+            let (res, rem) = #parse?;
+        });
 
         // Write the conversion
         if self.0.try_as {
-            tokens.extend(quote! {
-                let res = ::std::result::Result::map_err(
+            let conv = quote! {
+                ::std::result::Result::map_err(
                     <Self as ::std::convert::TryFrom<#ty>>::try_from(res),
                     ::ast_toolkit2::nibble::macros::TryAsError::TryAs
-                )?;
-            });
+                )
+            };
+            let conv = if self.0.recursive {
+                quote! {
+                    ::std::result::Result::map_err(
+                        #conv,
+                        ::ast_toolkit2::nibble::macros::DynError,
+                    )
+                }
+            } else {
+                conv
+            };
+            tokens.extend(quote! {
+                let res = #conv?;
+            })
         } else {
             tokens.extend(quote! {
                 let res = <Self as ::std::convert::From<#ty>>::from(res);
@@ -117,6 +156,7 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
 /***** LIBRARY *****/
 /// Helper struct for generating terminal parsers.
 pub struct AsTyImpl<'f> {
+    recursive: bool,
     expects:   ExpectsStringOrFormatter<'f>,
     parsed_ty: &'f Type,
     try_as:    bool,
@@ -127,18 +167,19 @@ impl<'f> AsTyImpl<'f> {
     /// Constructor for a AsTyImpl.
     ///
     /// # Arguments
+    /// - `recursive`: Whether the main type does auxillary type erasure or not.
     /// - `attrs`: The set of [`OuterAttr`]ibutes to scan and decide if we need to build a
     ///   AsTyImpl.
     #[inline]
-    pub fn new<A: StructAttribute>(attrs: &'f [A]) -> Option<Self> {
+    pub fn new<A: StructAttribute>(recursive: bool, attrs: &'f [A]) -> Option<Self> {
         if let Some(parsed_ty) = A::has_as(attrs) {
             let expects =
                 A::has_expects(attrs).map(ExpectsStringOrFormatter::Expects).unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(parsed_ty));
-            Some(Self { expects, parsed_ty, try_as: false })
+            Some(Self { recursive, expects, parsed_ty, try_as: false })
         } else if let Some(parsed_ty) = A::has_try_as(attrs) {
             let expects =
                 A::has_expects(attrs).map(ExpectsStringOrFormatter::Expects).unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(parsed_ty));
-            Some(Self { expects, parsed_ty, try_as: true })
+            Some(Self { recursive, expects, parsed_ty, try_as: true })
         } else {
             None
         }
@@ -149,18 +190,18 @@ impl<'f> AsTyImpl<'f> {
 impl<'f> AsTyImpl<'f> {
     /// Generates the type of the formatter for this AsTyImpl.
     #[inline(always)]
-    pub const fn fmt_ty(&self) -> FmtTyImpl<'f> { FmtTyImpl(self.expects) }
+    pub const fn fmt_ty(&self) -> FmtTyImpl<'f> { FmtTyImpl(self.recursive, self.expects) }
 
     /// The type of the error for this implementation.
     #[inline(always)]
-    pub const fn err_ty(&self) -> ErrTyImpl<'f> { ErrTyImpl(self.parsed_ty, self.try_as) }
+    pub const fn err_ty(&self) -> ErrTyImpl<'f> { ErrTyImpl(self.recursive, self.parsed_ty, self.try_as) }
 }
 
 // Subdivisions - Impls
 impl<'f> AsTyImpl<'f> {
     /// Generates the `expects()`-impl for this AsTyImpl.
     #[inline(always)]
-    pub fn expects_impl(&self) -> ExpectsImpl<'_> { ExpectsImpl(self.expects) }
+    pub fn expects_impl(&self) -> ExpectsImpl<'_> { ExpectsImpl(self.recursive, self.expects) }
 
     /// Generates the `parse()`-impl for this AsTyImpl.
     #[inline(always)]
