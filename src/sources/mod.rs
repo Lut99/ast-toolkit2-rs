@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use hashbrown::HashTable;
 use polonius_the_crab::{polonius, polonius_return};
 
-use crate::loc::Range;
+use crate::loc::{Loc, Range};
 
 
 /***** ERRORS *****/
@@ -78,7 +78,7 @@ impl<T: Seek + Read> SeekRead for T {}
 
 /***** HELPERS *****/
 /// Organizes a source entry.
-struct Source<'r> {
+pub struct Source<'r> {
     /// The ID of this source.
     id:     u64,
     /// The name of this source.
@@ -91,6 +91,7 @@ struct Source<'r> {
     cache:  Option<(Range, Cow<'r, [u8]>)>,
 }
 
+// Private utils
 impl<'r> Source<'r> {
     /// Compares this source's ID with the given hash, but delayed.
     ///
@@ -108,6 +109,79 @@ impl<'r> Source<'r> {
     /// A number encoding the hash, which happens to be the ID.
     #[inline]
     const fn hash(&self) -> u64 { self.id }
+}
+
+// Source - cache
+impl<'r> Source<'r> {
+    /// Returns whatever part of the source we have cached.
+    ///
+    /// If there is no such part, then this returns an empty slice.
+    ///
+    /// To discover if this is the cache, check if the length of the slice is the same as
+    /// [`Source::len()]`.
+    #[inline]
+    pub fn cached(&self) -> &[u8] { self.cache.as_ref().map(|(_, s)| s.as_ref()).unwrap_or(&[]) }
+
+    /// Returns whatever part of the source we have cached together with what part we have cached.
+    ///
+    /// If there is no such part, then this returns an empty slice.
+    ///
+    /// To discover if this is the cache, check if the length of the slice is the same as
+    /// [`Source::len()]`.
+    #[inline]
+    pub fn cached_loc(&self) -> (&[u8], Loc) { self.cache.as_ref().map(|(_, s)| s.as_ref()).unwrap_or((&[], Loc::encapsulate_range(self.id, ()))) }
+
+
+
+    /// Returns whether the entire source line is cached.
+    #[inline]
+    pub fn is_all_cached(&self) -> bool { self.cache.as_ref().map(|(_, s)| s.len() as u64 == self.len()).unwrap_or(false) }
+}
+
+// Source - access
+impl<'r> Source<'r> {
+    /// Returns the ID of this source.
+    #[inline(always)]
+    pub const fn id(&self) -> u64 { self.id }
+
+    /// Returns the name of this source.
+    #[inline(always)]
+    pub const fn name(&self) -> &str { self.name.as_str() }
+
+    /// Returns the length of this source.
+    #[inline(always)]
+    pub const fn len(&self) -> u64 { self.len }
+}
+
+// Ops
+impl<'r> Read for Source<'r> {
+    #[inline(always)]
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> { self.reader.read(buf) }
+
+    #[inline(always)]
+    fn read_exact(&mut self, buf: &mut [u8]) -> std::io::Result<()> { self.reader.read_exact(buf) }
+
+    #[inline(always)]
+    fn read_to_end(&mut self, buf: &mut Vec<u8>) -> std::io::Result<usize> { self.reader.read_to_end(buf) }
+
+    #[inline(always)]
+    fn read_to_string(&mut self, buf: &mut String) -> std::io::Result<usize> { self.reader.read_to_string(buf) }
+
+    #[inline(always)]
+    fn read_vectored(&mut self, bufs: &mut [std::io::IoSliceMut<'_>]) -> std::io::Result<usize> { self.reader.read_vectored(bufs) }
+}
+impl<'r> Seek for Source<'r> {
+    #[inline(always)]
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> { self.reader.seek(pos) }
+
+    #[inline(always)]
+    fn rewind(&mut self) -> std::io::Result<()> { self.reader.rewind() }
+
+    #[inline(always)]
+    fn seek_relative(&mut self, offset: i64) -> std::io::Result<()> { self.reader.seek_relative(offset) }
+
+    #[inline(always)]
+    fn stream_position(&mut self) -> std::io::Result<u64> { self.reader.stream_position() }
 }
 
 
