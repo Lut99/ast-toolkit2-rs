@@ -101,6 +101,24 @@ impl<'a, T> Slice<'a, T> {
     /// A new Slice that can be used for parsing.
     #[inline]
     pub const fn with_raw_id(id: u64, slice: &'a [T]) -> Self { Self { slice, offset: 0, id } }
+
+    /// Constructor for the slice that builds it with the given slice and [`Loc`] ID.
+    ///
+    /// Unlike [`Slice::with_id()`], this one does not run the hash function for you but instead
+    /// asks you directly for the ID. In addition, you can also specify a manual initial offset to
+    /// indicate a part of the source has already been sub-sliced.
+    ///
+    /// This the "rawest" constructor available.
+    ///
+    /// # Arguments
+    /// - `id`: The identifier that uniquely defines this source.
+    /// - `offset`: An offset to pretend that the start of the slice has already been sliced off.
+    /// - `slice`: Some [`&[T]`](std::slice) to wrap.
+    ///
+    /// # Returns
+    /// A new Slice that can be used for parsing.
+    #[inline]
+    pub const fn with_raw_id_and_offset(id: u64, offset: usize, slice: &'a [T]) -> Self { Self { slice, offset, id } }
 }
 
 // Ops

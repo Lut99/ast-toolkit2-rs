@@ -113,6 +113,94 @@ impl<'r> Source<'r> {
 
 // Source - cache
 impl<'r> Source<'r> {
+    /// Loads a new part of the source text.
+    ///
+    /// Internally, if there is already a cache, then the parts are merged and everything in
+    /// between is loaded as well.
+    ///
+    /// # Arguments
+    /// - `range`: A [`Range`]-like that describes what part of the source to load.
+    ///
+    /// # Returns
+    /// A slice that represents the loaded part.
+    ///
+    /// # Errors
+    /// This function can fail if we fail to control the internal reader.
+    ///
+    /// If the given range was already cached, nothing happens and this function never fails.
+    #[inline]
+    pub fn load(&mut self, range: impl Into<Range>) -> Result<&[u8], Error> { Ok(self.load_loc(range)?.0) }
+
+    /// Loads a new part of the source text.
+    ///
+    /// Internally, if there is already a cache, then the parts are merged and everything in
+    /// between is loaded as well.
+    ///
+    /// # Arguments
+    /// - `range`: A [`Range`]-like that describes what part of the source to load.
+    ///
+    /// # Returns
+    /// A slice that represents the loaded part together with a [`Loc`] describing it, for
+    /// convenience.
+    ///
+    /// # Errors
+    /// This function can fail if we fail to control the internal reader.
+    ///
+    /// If the given range was already cached, nothing happens and this function never fails.
+    #[inline(always)]
+    pub fn load_loc(&mut self, range: impl Into<Range>) -> Result<(&[u8], Loc), Error> {
+        fn _load_loc<'s>(source: &'s mut Source, range: Range) -> Result<(&'s [u8], Loc), Error> {
+            let mut range: Range = range.into();
+
+            // Step 1: Check if we have cached the requested area
+            let mut cache = &mut source.cache;
+            let mut toload: Range = range;
+            polonius!(|cache| -> Result<(&'polonius [u8], Loc), Error> {
+                // Find the source and contextualize the range
+                range = range.contextualize(source.len);
+                toload = range;
+
+                // Then see if we have a fitting cache line
+                if let Some((loaded, text)) = &*cache {
+                    if loaded.overarches(toload) {
+                        let pos: usize = (toload.pos - loaded.pos) as usize;
+                        let len: usize = toload.len.fixed() as usize;
+                        polonius_return!(Ok((&text[pos..pos + len], Loc::encapsulate_range(source.id, toload))));
+                    } else {
+                        // Remember that we're going to want to load more to include the old line
+                        toload.extend(*loaded);
+                    }
+                }
+            });
+
+            // Step 2: Load a new chunk
+            source.reader.seek(SeekFrom::Start(toload.pos)).map_err(|err| Error::ReaderSeek { name: source.name.clone(), err })?;
+            let mut buf: Vec<u8> = vec![0; toload.len.fixed() as usize];
+            source.reader.read_exact(&mut buf).map_err(|err| Error::ReaderRead { name: source.name.clone(), err })?;
+            *cache = Some((toload, Cow::Owned(buf)));
+
+            // Now access the cache one last time to load the data we just added
+            let pos: usize = (range.pos - toload.pos) as usize;
+            let len: usize = range.len.fixed() as usize;
+            Ok((&cache.as_ref().unwrap().1[pos..pos + len], Loc::encapsulate_range(source.id, toload)))
+        }
+
+        _load_loc(self, range.into())
+    }
+
+
+
+    /// Unloads the cache in this Source.
+    ///
+    /// This frees up the memory of it if it's cached. Otherwise, it's a no-op.
+    ///
+    /// # Returns
+    /// True if there was cache but now not anymore, or false otherwise.
+    #[inline]
+    pub fn unload(&mut self) -> bool { self.cache.take().is_some() }
+
+
+
     /// Returns whatever part of the source we have cached.
     ///
     /// If there is no such part, then this returns an empty slice.
@@ -129,13 +217,50 @@ impl<'r> Source<'r> {
     /// To discover if this is the cache, check if the length of the slice is the same as
     /// [`Source::len()]`.
     #[inline]
-    pub fn cached_loc(&self) -> (&[u8], Loc) { self.cache.as_ref().map(|(_, s)| s.as_ref()).unwrap_or((&[], Loc::encapsulate_range(self.id, ()))) }
+    pub fn cached_loc(&self) -> (&[u8], Loc) {
+        self.cache.as_ref().map(|(r, s)| (s.as_ref(), Loc::encapsulate_range(self.id, *r))).unwrap_or((&[], Loc::encapsulate_range(self.id, ())))
+    }
 
 
 
     /// Returns whether the entire source line is cached.
     #[inline]
     pub fn is_all_cached(&self) -> bool { self.cache.as_ref().map(|(_, s)| s.len() as u64 == self.len()).unwrap_or(false) }
+}
+
+// Source - cache nibble
+#[cfg(feature = "nibble")]
+impl<'r> Source<'r> {
+    /// Loads a new part of the source text.
+    ///
+    /// Internally, if there is already a cache, then the parts are merged and everything in
+    /// between is loaded as well.
+    ///
+    /// # Arguments
+    /// - `range`: A [`Range`]-like that describes what part of the source to load.
+    ///
+    /// # Returns
+    /// A [`Slice`](crate::nibble::Slice) that represents the loaded part.
+    ///
+    /// # Errors
+    /// This function can fail if we fail to control the internal reader.
+    ///
+    /// If the given range was already cached, nothing happens and this function never fails.
+    #[inline(always)]
+    pub fn load_slice(&mut self, range: impl Into<Range>) -> Result<crate::nibble::Slice<'_, u8>, Error> {
+        let source_id = self.id;
+        let (slice, loc) = self.load_loc(range)?;
+        Ok(crate::nibble::Slice::with_raw_id_and_offset(source_id, loc.range.pos as usize, slice))
+    }
+
+    /// Returns whatever part of the source we have cached as a [`Slice`](crate::nibble::Slice).
+    ///
+    /// If there is no such part, then this returns an empty slice.
+    #[inline(always)]
+    pub fn cached_slice(&self) -> crate::nibble::Slice<'_, u8> {
+        let (slice, loc) = self.cached_loc();
+        crate::nibble::Slice::with_raw_id_and_offset(self.id, loc.range.pos as usize, slice)
+    }
 }
 
 // Source - access
@@ -363,92 +488,6 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
         Ok(self.add(name, handle, len))
     }
 
-
-
-    /// Returns a reference to (a slice of a) source text in the Sources.
-    ///
-    /// If a source is given as a [byte array](Sources::add_bytes()) or
-    /// [string](Sources::add_str()), then this function simply returns pointers to those buffers.
-    /// Else, the associated is called and the source text is loaded in an internal cache before
-    /// returning pointers.
-    ///
-    /// # Arguments
-    /// - `id`: The ID of the source text to load.
-    /// - `range`: Some [`Range`] to load from a source text. Use [`Range::full()`] if you want to
-    ///   load everything.
-    ///
-    /// # Returns
-    /// A reference to the loaded source snippet.
-    ///
-    /// # Errors
-    /// This function may error if we needed to load from a reader and the reader failed.
-    ///
-    /// # Panics
-    /// This function panics if it didn't know the given `id`. Use [`Sources::contains_id()`] to
-    /// manually check if beforehand if you need to.
-    pub fn load(&mut self, id: u64, range: impl Into<Range>) -> Result<&[u8], Error> {
-        let mut range: Range = range.into();
-
-        // Step 1: Check if we have cached the requested area
-        let mut sources = &mut self.sources;
-        let mut toload: Range = range;
-        polonius!(|sources| -> Result<&'polonius [u8], Error> {
-            // Find the source and contextualize the range
-            let Some(s) = sources.find(id, Source::is(id)) else { panic!("Unknown ID {id:?}") };
-            range = range.contextualize(s.len);
-            toload = range;
-
-            // Then see if we have a fitting cache line
-            if let Some((loaded, text)) = &s.cache {
-                if loaded.overarches(toload) {
-                    let pos: usize = (toload.pos - loaded.pos) as usize;
-                    let len: usize = toload.len.fixed() as usize;
-                    polonius_return!(Ok(&text[pos..pos + len]));
-                } else {
-                    // Remember that we're going to want to load more to include the old line
-                    toload.extend(*loaded);
-                }
-            }
-        });
-
-        // Step 2: Load a new chunk
-        // SAFETY: We are sure that this will succeed because we've already run this check above (but unmutably).
-        let Some(s) = sources.find_mut(id, Source::is(id)) else { unreachable!() };
-        s.reader.seek(SeekFrom::Start(toload.pos)).map_err(|err| Error::ReaderSeek { name: s.name.clone(), err })?;
-        let mut buf: Vec<u8> = vec![0; toload.len.fixed() as usize];
-        s.reader.read_exact(&mut buf).map_err(|err| Error::ReaderRead { name: s.name.clone(), err })?;
-        s.cache = Some((toload, Cow::Owned(buf)));
-
-        // Now access the cache one last time to load the data we just added
-        let pos: usize = (range.pos - toload.pos) as usize;
-        let len: usize = range.len.fixed() as usize;
-        Ok(&s.cache.as_ref().unwrap().1[pos..pos + len])
-    }
-
-    /// Unloads a specific source text with a given ID.
-    ///
-    /// This frees up the memory of it if it's cached. Otherwise, it's a no-op.
-    ///
-    /// # Arguments
-    /// - `id`: The ID of the source text to unload.
-    ///
-    /// # Returns
-    /// True if it was present and it was unloaded, or false otherwise.
-    ///
-    /// # Panics
-    /// Note that this function still panics if we didn't know the `id` at all (we just accept it
-    /// if we know it, but it isn't cached). Use [`Sources::contains_id()`] to manually check
-    /// beforehand if you need to.
-    #[inline]
-    #[track_caller]
-    pub fn unload(&mut self, id: u64) -> bool {
-        // Get the source entry
-        let Some(s) = self.sources.find_mut(id, Source::is(id)) else { panic!("Unknown ID {id}") };
-
-        // Then do the actual code
-        s.cache.take().is_some()
-    }
-
     /// Unloads a all source texts.
     ///
     /// This frees up all memory of cached source texts.
@@ -459,7 +498,7 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     pub fn unload_all(&mut self) -> bool {
         let mut unloaded_anything: bool = false;
         for source in self.sources.iter_mut() {
-            unloaded_anything |= source.cache.take().is_some();
+            unloaded_anything |= source.unload();
         }
         unloaded_anything
     }
@@ -676,54 +715,6 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
 // Nibble
 #[cfg(feature = "nibble")]
 impl<'r, H: BuildHasher> Sources<'r, H> {
-    /// Returns a reference to a slice of a source text in a Sources, as a
-    /// [`Slice`](crate::nibble::Slice).
-    ///
-    /// See [`Sources::load()`] for more information.
-    ///
-    /// # Arguments
-    /// - `id`: The ID of the source text to load.
-    /// - `range`: Some [`Range`] to load from a source text. Use [`Range::full()`] if you want to
-    ///   load everything.
-    ///
-    /// # Returns
-    /// A reference to the loaded source snippet as a [`Slice`](crate::nibble::Slice).
-    ///
-    /// # Errors
-    /// This function may error if we needed to load from a reader and the reader failed.
-    ///
-    /// # Panics
-    /// This function panics if it didn't know the given `id`. Use [`Sources::contains_id()`] to
-    /// manually check if beforehand if you need to.
-    #[inline]
-    pub fn load_slice<'s>(&'s mut self, id: u64, range: impl Into<Range>) -> Result<crate::nibble::Slice<'s, u8>, Error> {
-        // Load the slice
-        let text: &'s [u8] = self.load(id, range)?;
-
-        // Wrap it in a slice
-        Ok(crate::nibble::Slice::with_raw_id(id, text))
-    }
-
-    /// Returns a cached line of source text.
-    ///
-    /// This is the non-mutable, infallible version of [`Sources::load_slice()`]. Call that one
-    /// before this one if you're reading from files that need to be loaded first.
-    ///
-    /// # Arguments
-    /// - `id`: The ID of the source text to load.
-    /// - `range`: Some [`Range`] to load from a source text. Use [`Range::full()`] if you want to
-    ///   load everything.
-    ///
-    /// # Returns
-    /// A [`Slice`](crate::nibble::Slice) to the cached line, or [`None`] if `id` is unknown or if
-    /// we hadn't loaded (part of) the requested slice yet.
-    #[inline]
-    pub fn slice_slice(&self, id: u64, range: impl Into<Range>) -> Option<crate::nibble::Slice<'_, u8>> {
-        Some(crate::nibble::Slice::with_raw_id(id, self.slice(id, range)?))
-    }
-
-
-
     /// Iterate over all the sources in the Sources, by [`Slice`](crate::nibble::Slice).
     ///
     /// This function will not attempt to load parts of sources texts that aren't loaded yet. As
