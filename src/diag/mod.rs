@@ -68,8 +68,9 @@ mod tests {
     #[test]
     fn test_diag_display_utf8() {
         let mut sources = Sources::new();
-        let id1 = sources.add_bytes("example1", b"Hello, world!");
-        let id2 = sources.add_bytes("example2", "Hello, world!\nHallo, wereld!\nGuten tag, werld!\nHej världen!\nBonjour le monde!\n".as_bytes());
+        let id1 = sources.add_bytes("example1", b"Hello, world!").id();
+        let id2 =
+            sources.add_bytes("example2", "Hello, world!\nHallo, wereld!\nGuten tag, werld!\nHej världen!\nBonjour le monde!\n".as_bytes()).id();
 
         let diag = Diag::<u8>::error("Oh no, something went wrong!")
             .with_code("E000")
@@ -159,8 +160,8 @@ suggestion: Consider this instead
     #[test]
     fn test_diag_display_hex() {
         let mut sources = Sources::new();
-        let id1 = sources.add_bytes("example1", b"Hello, world!");
-        let id2 = sources.add_bytes("example2", b"01234567890123456789012345678901234567890123456789012345678901234567890123456789");
+        let id1 = sources.add_bytes("example1", b"Hello, world!").id();
+        let id2 = sources.add_bytes("example2", b"01234567890123456789012345678901234567890123456789012345678901234567890123456789").id();
 
         let diag = Diag::<u8>::error("Oh no, something went wrong!")
             .with_code("E000")

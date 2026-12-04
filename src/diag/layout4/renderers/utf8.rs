@@ -17,7 +17,28 @@ use super::super::formatter::{main, replace, sourceless};
 use super::super::messages::LineAnnot;
 use super::Renderer;
 use crate::loc::Range;
-use crate::sources::Sources;
+use crate::sources::{Source, Sources};
+
+
+/***** HELPER FUNCTIONS *****/
+/// Retrieves the given range from a source.
+#[track_caller]
+fn get_slice<'s, 'r>(source: &'s Source<'r>, range: impl Into<Range>) -> &'s [u8] {
+    // Check if we've cached enough
+    let range = range.into().contextualize(source.len());
+    let Some(cached) = source.cached_range() else { panic!("Please call `Sources::load({}, {range})` first before rendering", source.id()) };
+    if !cached.overarches(range) {
+        panic!("Please call `Sources::load({}, {range})` first before rendering", source.id());
+    }
+
+    // Compute how to slice the range
+    let start = (range.pos - cached.pos) as usize;
+    let end = start + range.len.fixed() as usize;
+    &source.cached()[start..end]
+}
+
+
+
 
 
 /***** LIBRARY *****/
@@ -48,13 +69,11 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
         ranges.sort_by_key(|(_, r)| r.pos);
 
         // Find the last possible range end and get the source text up to that point
-        let source_len = self.sources.source_len(source_id);
+        let source = self.sources.get(source_id).unwrap();
+        let source_len = source.len();
         let total_end = ranges.iter().map(|(_, r)| r.pos + r.len.fixed_or(source_len.saturating_sub(r.pos))).max().unwrap_or(0);
-        let source: &[u8] = self
-            .sources
-            .slice(source_id, ..total_end)
-            .unwrap_or_else(|| panic!("Please call `Sources::load({source_id}, ..{total_end})` first before rendering"));
-        let ssource = String::from_utf8_lossy(source);
+        let text: &[u8] = get_slice(source, ..total_end);
+        let stext = String::from_utf8_lossy(text);
 
         // Go through the source text and split ranges are we encounted them
         let mut res: Vec<Vec<(u64, (usize, usize))>> = (0..ranges.len()).map(|_| Vec::new()).collect();
@@ -63,7 +82,7 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
         let mut doing_buf: Vec<(usize, u64, usize, u64)> = Vec::with_capacity(ranges.len());
         let mut line: u64 = 1;
         let mut col: usize = 0;
-        for (i, c) in ssource.graphemes(true).enumerate() {
+        for (i, c) in stext.graphemes(true).enumerate() {
             // Consider adding new ranges to track
             ranges_buf.clear();
             for (pos, range) in ranges.drain(..) {
@@ -116,34 +135,34 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
     /// Writes a source line to some formatter.
     fn write_line(&self, mut f: impl StyledWrite, source_id: u64, mut line: u64, ranges: Vec<(Severity, (usize, usize))>) -> fmt::Result {
         // Load the entire source (to look for the entire line)
-        let mut source: &[u8] =
-            self.sources.slice(source_id, ..).unwrap_or_else(|| panic!("Please call `Sources::load({source_id}, ..)` first before rendering"));
+        let source = self.sources.get(source_id).unwrap();
+        let mut text: &[u8] = get_slice(source, ..);
 
         // Quickly search up until the correct line number
         let mut line_start: usize = 0;
-        while line_start < source.len() {
+        while line_start < text.len() {
             if line == 1 {
                 break;
             }
-            if source[line_start] == b'\n' {
+            if text[line_start] == b'\n' {
                 line -= 1;
             }
             line_start += 1;
         }
-        source = &source[line_start..];
+        text = &text[line_start..];
 
         // Search until line's end
         let mut line_end: usize = 0;
-        while line_end < source.len() {
-            if source[line_end] == b'\n' {
+        while line_end < text.len() {
+            if text[line_end] == b'\n' {
                 break;
             }
             line_end += 1;
         }
-        source = &source[..line_end];
+        text = &text[..line_end];
 
         // Now write that source line with correct parts highlighted
-        for (col, c) in String::from_utf8_lossy(source).graphemes(true).enumerate() {
+        for (col, c) in String::from_utf8_lossy(text).graphemes(true).enumerate() {
             if let Some((sev, _)) = ranges.iter().find(|(_, (pos, len))| col >= *pos && col < *pos + *len) {
                 f.write_highlighted(*sev, c)?;
             } else {
@@ -165,36 +184,36 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
         repl: &[u8],
     ) -> fmt::Result {
         // Load the entire source (to look for the entire line)
-        let mut source: &[u8] =
-            self.sources.slice(source_id, ..).unwrap_or_else(|| panic!("Please call `Sources::load({source_id}, ..)` first before rendering"));
+        let source = self.sources.get(source_id).unwrap();
+        let mut text: &[u8] = get_slice(source, ..);
 
         // Quickly search up until the correct line number
         let mut l = line;
         let mut line_start: usize = 0;
-        while line_start < source.len() {
+        while line_start < text.len() {
             if l == 1 {
                 break;
             }
-            if source[line_start] == b'\n' {
+            if text[line_start] == b'\n' {
                 l -= 1;
             }
             line_start += 1;
         }
-        source = &source[line_start..];
+        text = &text[line_start..];
 
         // Search until line's end
         let mut line_end: usize = 0;
-        while line_end < source.len() {
-            if source[line_end] == b'\n' {
+        while line_end < text.len() {
+            if text[line_end] == b'\n' {
                 line_end += 1;
                 break;
             }
             line_end += 1;
         }
-        source = &source[..line_end];
+        text = &text[..line_end];
 
         // Now first write the first source
-        let ssource = String::from_utf8_lossy(source);
+        let ssource = String::from_utf8_lossy(text);
         let mut col: usize = 0;
         let mut iter = ssource.graphemes(true);
         let mut fline = f.start_line(&line.to_string())?;
@@ -235,11 +254,9 @@ impl<'s, 'r, R: BuildHasher> Renderer<u8> for Utf8Renderer<'s, 'r, R> {
             .snippets
             .iter()
             .map(|s| {
-                let source: &[u8] = self
-                    .sources
-                    .slice(s.source_id, ..)
-                    .unwrap_or_else(|| panic!("Please call `Sources::load({}, ..)` first before rendering", s.source_id));
-                (source.into_iter().copied().filter(|b| *b == b'\n').count() + 1) as u64
+                let source = self.sources.get(s.source_id).unwrap();
+                let text: &[u8] = get_slice(source, ..);
+                (text.into_iter().copied().filter(|b| *b == b'\n').count() + 1) as u64
             })
             .max()
             .unwrap_or(0);
@@ -254,7 +271,8 @@ impl<'s, 'r, R: BuildHasher> Renderer<u8> for Utf8Renderer<'s, 'r, R> {
         let mut extra_notes = Vec::new();
         for mut snip in msg.snippets {
             // Filter out annotations that would be out-of-range
-            let source_len: u64 = self.sources.source_len(snip.source_id);
+            let source = self.sources.get(snip.source_id).unwrap();
+            let source_len = source.len();
             snip.annots = snip.annots.into_iter().filter(|a| a.range.pos < source_len).collect();
 
             // Skip the snippet if there are no annotations
@@ -392,7 +410,7 @@ mod tests {
     fn test_utf8_renderer_range_to_2d() {
         // Prepare an example source text
         let mut sources = Sources::new();
-        let id: u64 = sources.add_bytes("ex1", b"Hello, world!\nHallo, wereld!\nGuten tag, werld!\n");
+        let id: u64 = sources.add_bytes("ex1", b"Hello, world!\nHallo, wereld!\nGuten tag, werld!\n").id();
         let layouter = Utf8Renderer::new(100, &sources);
 
         let range = Range { pos: 0, len: Length::Fixed(13) };

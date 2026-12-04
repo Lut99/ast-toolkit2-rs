@@ -16,12 +16,33 @@ use super::super::messages::LineAnnot;
 use super::super::{StyledWrite, main, replace, sourceless};
 use super::Renderer;
 use crate::loc::Range;
-use crate::sources::Sources;
+use crate::sources::{Source, Sources};
 
 
 /***** CONSTANTS *****/
 /// The char to write in the ascii part if it's not UTF-8 or a control character.
 pub const REPLACEMENT_CHAR: char = '•';
+
+
+
+
+
+/***** HELPER FUNCTIONS *****/
+/// Retrieves the given range from a source.
+#[track_caller]
+fn get_slice<'s, 'r>(source: &'s Source<'r>, range: impl Into<Range>) -> &'s [u8] {
+    // Check if we've cached enough
+    let range = range.into().contextualize(source.len());
+    let Some(cached) = source.cached_range() else { panic!("Please call `Sources::load({}, {range})` first before rendering", source.id()) };
+    if !cached.overarches(range) {
+        panic!("Please call `Sources::load({}, {range})` first before rendering", source.id());
+    }
+
+    // Compute how to slice the range
+    let start = (range.pos - cached.pos) as usize;
+    let end = start + range.len.fixed() as usize;
+    &source.cached()[start..end]
+}
 
 
 
@@ -105,7 +126,7 @@ impl<'s, 'r, R: BuildHasher> HexRenderer<'s, 'r, R> {
         let mut res = Vec::with_capacity(size_hint.1.unwrap_or(size_hint.0));
         for range in ranges {
             // Get the source's length and use that to resolve the range
-            let source_len: u64 = self.sources.source_len(source_id);
+            let source_len: u64 = self.sources.get(source_id).unwrap().len();
             let (pos, len): (u64, u64) = (range.pos, range.len.fixed_or(source_len.saturating_sub(range.pos)));
 
             // Split the range into lines
@@ -183,10 +204,8 @@ impl<'s, 'r, R: BuildHasher> HexRenderer<'s, 'r, R> {
         // Find the line
         let line_start = 16 * line;
         let line_end = line_start + 16;
-        let line: &[u8] = self
-            .sources
-            .slice(source_id, line_start..line_end)
-            .unwrap_or_else(|| panic!("Please call `Sources::load({source_id}, {line_start}..{line_end})` first before rendering"));
+        let source = self.sources.get(source_id).unwrap();
+        let line: &[u8] = get_slice(source, line_start..line_end);
 
         // Write the lines with correct spacing and whatnot
         for i in 0..16 {
@@ -241,10 +260,8 @@ impl<'s, 'r, R: BuildHasher> HexRenderer<'s, 'r, R> {
         let (range_pos, range_len) = range;
         let pre_line_start = 16 * l;
         let pre_line_end = pre_line_start + range_pos as u64;
-        let pre_line: &[u8] = self
-            .sources
-            .slice(source_id, pre_line_start..pre_line_end)
-            .unwrap_or_else(|| panic!("Please call `Sources::load({source_id}, {pre_line_start}..{pre_line_end})` first before rendering"));
+        let source = self.sources.get(source_id).unwrap();
+        let pre_line: &[u8] = get_slice(source, pre_line_start..pre_line_end);
 
         // Now compute how much we need to load after the range to get a mod of 16 again
         let padded_repl_len = range_pos + repl.len();
@@ -252,10 +269,7 @@ impl<'s, 'r, R: BuildHasher> HexRenderer<'s, 'r, R> {
         // Load that much end line
         let aft_line_start = range_pos + range_len;
         let aft_line_end = aft_line_start + aft_line_len;
-        let aft_line: &[u8] = self
-            .sources
-            .slice(source_id, aft_line_start..aft_line_end)
-            .unwrap_or_else(|| panic!("Please call `Sources::load({source_id}, {aft_line_start}..{aft_line_end})` first before rendering"));
+        let aft_line: &[u8] = get_slice(source, aft_line_start..aft_line_end);
 
         // Put them in one struct
         let total_len: usize = pre_line.len() + repl.len() + aft_line.len();
@@ -352,7 +366,7 @@ impl<'s, 'r, R: BuildHasher> Renderer<u8> for HexRenderer<'s, 'r, R> {
         let mut extra_notes = Vec::new();
         for mut snip in msg.snippets {
             // Filter out annotations that would be out-of-range
-            let source_len: u64 = self.sources.source_len(snip.source_id);
+            let source_len: u64 = self.sources.get(snip.source_id).unwrap().len();
             snip.annots = snip.annots.into_iter().filter(|a| a.range.pos < source_len).collect();
 
             // Skip the snippet if there are no annotations
@@ -499,7 +513,7 @@ mod tests {
     fn test_hex_renderer_range_to_2d() {
         // Prepare an example source text
         let mut sources = Sources::new();
-        let id: u64 = sources.add_bytes("ex1", b"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF");
+        let id: u64 = sources.add_bytes("ex1", b"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF").id();
         let layouter = HexRenderer::new(100, &sources);
 
         let range = Range { pos: 0, len: Length::Fixed(16) };

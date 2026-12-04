@@ -210,6 +210,16 @@ impl<'r> Source<'r> {
     #[inline]
     pub fn cached(&self) -> &[u8] { self.cache.as_ref().map(|(_, s)| s.as_ref()).unwrap_or(&[]) }
 
+    /// Returns whatever part of the source we have cached.
+    ///
+    /// To discover if this is the cache, check if the length of the slice is the same as
+    /// [`Source::len()]`.
+    ///
+    /// # Returns
+    /// A [`Range`] to describe the cached range, or else [`None`] if nothing was cached.
+    #[inline]
+    pub fn cached_range(&self) -> Option<Range> { self.cache.as_ref().map(|(r, _)| r.contextualize(self.len)) }
+
     /// Returns whatever part of the source we have cached together with what part we have cached.
     ///
     /// If there is no such part, then this returns an empty slice.
@@ -218,7 +228,10 @@ impl<'r> Source<'r> {
     /// [`Source::len()]`.
     #[inline]
     pub fn cached_loc(&self) -> (&[u8], Loc) {
-        self.cache.as_ref().map(|(r, s)| (s.as_ref(), Loc::encapsulate_range(self.id, *r))).unwrap_or((&[], Loc::encapsulate_range(self.id, ())))
+        self.cache
+            .as_ref()
+            .map(|(r, s)| (s.as_ref(), Loc::encapsulate_range(self.id, r.contextualize(self.len))))
+            .unwrap_or((&[], Loc::encapsulate_range(self.id, ())))
     }
 
 
@@ -398,7 +411,7 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     /// # Panics
     /// This function panics if something under that `name` was already added.
     #[track_caller]
-    pub fn add(&mut self, name: impl Into<String>, source: impl 'r + Seek + Read, len: u64) -> u64 {
+    pub fn add(&mut self, name: impl Into<String>, source: impl 'r + Seek + Read, len: u64) -> &mut Source<'r> {
         // First, hash the name
         let name: String = name.into();
         let id: u64 = self.state.hash_one(&name);
@@ -411,7 +424,8 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
         // Compute the length of the reader
         let reader: Box<dyn SeekRead> = Box::new(source);
         self.sources.insert_unique(id, Source { id, name, len, reader, cache: None }, Source::hash);
-        id
+        // SAFETY: OK because we add it just above here
+        unsafe { self.sources.find_mut(id, Source::is(id)).unwrap_unchecked() }
     }
 
     /// Adds a byte array (reference) as source to the TextRenderer.
@@ -430,13 +444,11 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     /// This function panics if something under that `name` was already added.
     #[inline]
     #[track_caller]
-    pub fn add_bytes(&mut self, name: impl Into<String>, source: &'r [u8]) -> u64 {
-        let id: u64 = self.add(name, Cursor::new(source), source.len() as u64);
+    pub fn add_bytes(&mut self, name: impl Into<String>, source: &'r [u8]) -> &mut Source<'r> {
+        let s = self.add(name, Cursor::new(source), source.len() as u64);
         // Also set a cache
-        if let Some(s) = self.sources.find_mut(id, Source::is(id)) {
-            s.cache = Some((Range::full().contextualize(source.len() as u64), Cow::Borrowed(source)));
-        }
-        id
+        s.cache = Some((Range::full().contextualize(source.len() as u64), Cow::Borrowed(source)));
+        s
     }
 
     /// Adds a string (reference) as source to the TextRenderer.
@@ -455,7 +467,7 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     /// This function panics if something under that `name` was already added.
     #[inline]
     #[track_caller]
-    pub fn add_str(&mut self, name: impl Into<String>, source: &'r str) -> u64 { self.add_bytes(name, source.as_bytes()) }
+    pub fn add_str(&mut self, name: impl Into<String>, source: &'r str) -> &mut Source<'r> { self.add_bytes(name, source.as_bytes()) }
 
     /// Adds a file as source to the TextRenderer.
     ///
@@ -476,7 +488,7 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     /// This function panics if something under that `name` was already added.
     #[inline]
     #[track_caller]
-    pub fn add_file(&mut self, name: impl Into<String>, path: impl AsRef<Path>) -> Result<u64, Error> {
+    pub fn add_file(&mut self, name: impl Into<String>, path: impl AsRef<Path>) -> Result<&mut Source<'r>, Error> {
         // Open a file handle first
         let path: &Path = path.as_ref();
         let mut handle: File = File::open(path).map_err(|err| Error::FileOpen { path: path.into(), err })?;
@@ -486,21 +498,6 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
 
         // Then call the addition function
         Ok(self.add(name, handle, len))
-    }
-
-    /// Unloads a all source texts.
-    ///
-    /// This frees up all memory of cached source texts.
-    ///
-    /// # Returns
-    /// True if anything was unloaded, or false otherwise.
-    #[inline]
-    pub fn unload_all(&mut self) -> bool {
-        let mut unloaded_anything: bool = false;
-        for source in self.sources.iter_mut() {
-            unloaded_anything |= source.unload();
-        }
-        unloaded_anything
     }
 
 
@@ -519,8 +516,22 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
         self.sources.try_reserve(additional, Source::hash).unwrap_or_else(|err| panic!("Failed to reallocate Sources: {err}"));
         self
     }
-
-
+}
+impl<'r, H> Sources<'r, H> {
+    /// Unloads a all source texts.
+    ///
+    /// This frees up all memory of cached source texts.
+    ///
+    /// # Returns
+    /// True if anything was unloaded, or false otherwise.
+    #[inline]
+    pub fn unload_all(&mut self) -> bool {
+        let mut unloaded_anything: bool = false;
+        for source in self.sources.iter_mut() {
+            unloaded_anything |= source.unload();
+        }
+        unloaded_anything
+    }
 
     /// Clears all elements from the sources list.
     ///
@@ -536,44 +547,28 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
 }
 
 // Collection - access
-impl<'r, H: BuildHasher> Sources<'r, H> {
-    /// Returns a cached line of source text.
-    ///
-    /// This is the non-mutable, infallible version of [`Sources::load()`]. Call that one before
-    /// this one if you're reading from files that need to be loaded first.
+impl<'r, H> Sources<'r, H> {
+    /// Returns a source by ID.
     ///
     /// # Arguments
-    /// - `id`: The ID of the source text to load.
-    /// - `range`: Some [`Range`] to load from a source text. Use [`Range::full()`] if you want to
-    ///   load everything.
+    /// - `id`: The source ID of the source to retrieve.
     ///
     /// # Returns
-    /// A slice to the cached line, or [`None`] if `id` is unknown or if we hadn't loaded (part of)
-    /// the requested slice yet.
-    #[inline]
-    pub fn slice(&self, id: u64, range: impl Into<Range>) -> Option<&[u8]> {
-        let mut range: Range = range.into();
+    /// The [`Source`] if it existed, or [`None`] otherwise.
+    #[inline(always)]
+    pub fn get(&self, id: u64) -> Option<&Source<'r>> { self.sources.find(id, Source::is(id)) }
 
-        // Check if we have cached the requested area
-        let s = self.sources.find(id, Source::is(id))?;
-        range = range.contextualize(s.len);
-
-        // Then see if we have a fitting cache line
-        if let Some((loaded, text)) = &s.cache {
-            if loaded.overarches(range) {
-                let pos: usize = (range.pos - loaded.pos) as usize;
-                let len: usize = range.len.fixed() as usize;
-                Some(&text[pos..pos + len])
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    }
-
-
-
+    /// Returns a source by ID, mutably.
+    ///
+    /// # Arguments
+    /// - `id`: The source ID of the source to retrieve.
+    ///
+    /// # Returns
+    /// The [`Source`] if it existed, or [`None`] otherwise.
+    #[inline(always)]
+    pub fn get_mut(&mut self, id: u64) -> Option<&mut Source<'r>> { self.sources.find_mut(id, Source::is(id)) }
+}
+impl<'r, H: BuildHasher> Sources<'r, H> {
     /// Returns the ID that was assigned to the given name.
     ///
     /// # Arguments
@@ -601,54 +596,6 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     #[inline]
     pub fn get_name_of(&self, id: u64) -> Option<&str> { self.sources.find(id, Source::is(id)).map(|s| s.name.as_str()) }
 
-    /// Returns the reader of the inner source.
-    ///
-    /// Note that this function abstracts over the specific kind of reader.
-    ///
-    /// # Arguments
-    /// - `id`: Some ID of which to get the source.
-    ///
-    /// # Returns
-    /// Something implementing [`Read`] and [`Seek`].
-    ///
-    /// # Panics
-    /// This function can panic if a source with the given ID was not known.
-    #[inline]
-    #[track_caller]
-    pub fn source(&mut self, id: u64) -> &mut (impl 'r + Seek + Read) {
-        self.sources.find_mut(id, Source::is(id)).map(|s| &mut s.reader).unwrap_or_else(|| panic!("Unknown ID {id}"))
-    }
-
-    /// Returns the total length of a source with the given ID.
-    ///
-    /// # Arguments
-    /// - `id`: Some ID of which to get the source's length.
-    ///
-    /// # Returns
-    /// The length of the source as a [`u64`].
-    ///
-    /// # Panics
-    /// This function can panic if a source with the given ID was not known.
-    #[inline]
-    #[track_caller]
-    pub fn source_len(&self, id: u64) -> u64 { self.sources.find(id, Source::is(id)).map(|s| s.len).unwrap_or_else(|| panic!("Unknown ID {id}")) }
-
-    /// Returns the range of a source which is cached.
-    ///
-    /// This can be used to determine if a slice can be accessed cheaply.
-    ///
-    /// # Returns
-    /// A [`Range`] describing the number- and area of cached bytes. If nothing is cached, then
-    /// this returns [`None`].
-    ///
-    /// # Panics
-    /// This function can panic if a source with the given ID was not known.
-    #[inline]
-    #[track_caller]
-    pub fn cached_range(&self, id: u64) -> Option<Range> {
-        self.sources.find(id, Source::is(id)).map(|s| s.cache.as_ref().map(|(r, _)| *r)).unwrap_or_else(|| panic!("Unknown ID {id}"))
-    }
-
     /// Checks if the given name exists in this Sources.
     ///
     /// # Arguments
@@ -668,9 +615,8 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
     /// True if we do, false if we don't.
     #[inline]
     pub fn contains_id(&self, id: u64) -> bool { self.get_name_of(id).is_some() }
-
-
-
+}
+impl<'r, H> Sources<'r, H> {
     /// Returns an iterator that yields all the identifiers and names in the sources list.
 
     /// Returns the number of sources in this Sources.
@@ -697,40 +643,41 @@ impl<'r, H: BuildHasher> Sources<'r, H> {
 }
 
 // Iterators
-impl<'r, H: BuildHasher> Sources<'r, H> {
-    /// Iterate over all the sources in the Sources, by slice.
-    ///
-    /// This function will not attempt to load parts of sources texts that aren't loaded yet. As
-    /// such, the returned slice is (if any) only the loaded part of the source.
+impl<'r, H> Sources<'r, H> {
+    /// Iterate over all the sources in the Sources.
     ///
     /// # Returns
-    /// An iterator yielding a pair of source ID and the loaded part of that source. If nothing was
-    /// loaded, then the slice is empty.
+    /// An iterator yielding all internal [`Source`]s.
     #[inline(always)]
-    pub fn iter_slices(&self) -> impl ExactSizeIterator<Item = (u64, &'_ [u8])> {
-        self.sources.iter().map(|s| (s.id, s.cache.as_ref().map(|c| c.1.as_ref()).unwrap_or(&[])))
-    }
-}
+    pub fn iter(&self) -> <&Self as IntoIterator>::IntoIter { self.sources.iter() }
 
-// Nibble
-#[cfg(feature = "nibble")]
-impl<'r, H: BuildHasher> Sources<'r, H> {
-    /// Iterate over all the sources in the Sources, by [`Slice`](crate::nibble::Slice).
-    ///
-    /// This function will not attempt to load parts of sources texts that aren't loaded yet. As
-    /// such, the returned slice is (if any) only the loaded part of the source.
+    /// Iterate over all the sources in the Sources mutably.
     ///
     /// # Returns
-    /// An iterator yielding a [`Slice`](crate::nibble::Slice) for every source, spanning the part
-    /// of it that we were able to load.
-    ///
-    /// **Note:** if only a part of the slice is loaded and that
-    /// part does _not_ start at position 0, then any `loc`s produced by parsing the slice will
-    /// have that same offset and isn't usable for when you load everything!
+    /// An iterator yielding all internal [`Source`]s.
     #[inline(always)]
-    pub fn iter_slice_slices(&self) -> impl ExactSizeIterator<Item = crate::nibble::Slice<'_, u8>> {
-        self.iter_slices().map(|(id, s)| crate::nibble::Slice::with_raw_id(id, s))
-    }
+    pub fn iter_mut(&mut self) -> <&mut Self as IntoIterator>::IntoIter { self.sources.iter_mut() }
+}
+impl<'a, 'r, H> IntoIterator for &'a Sources<'r, H> {
+    type Item = &'a Source<'r>;
+    type IntoIter = hashbrown::hash_table::Iter<'a, Source<'r>>;
+
+    #[inline(always)]
+    fn into_iter(self) -> Self::IntoIter { self.iter() }
+}
+impl<'a, 'r, H> IntoIterator for &'a mut Sources<'r, H> {
+    type Item = &'a mut Source<'r>;
+    type IntoIter = hashbrown::hash_table::IterMut<'a, Source<'r>>;
+
+    #[inline(always)]
+    fn into_iter(self) -> Self::IntoIter { self.iter_mut() }
+}
+impl<'r, H> IntoIterator for Sources<'r, H> {
+    type Item = Source<'r>;
+    type IntoIter = hashbrown::hash_table::IntoIter<Source<'r>>;
+
+    #[inline(always)]
+    fn into_iter(self) -> Self::IntoIter { self.sources.into_iter() }
 }
 
 
@@ -746,23 +693,25 @@ mod tests {
     fn test_sources_load() {
         let mut sources = Sources::new();
         // Don't add the string with the dedicated method to simulate loading it
-        let id: u64 = sources.add("test", Cursor::new(b"Hello, world!"), 13);
-        assert_eq!(sources.cached_range(id), None);
-        assert_eq!(sources.load(id, ..5).unwrap(), b"Hello");
-        assert_eq!(sources.cached_range(id), Some(Range::from(..5)));
-        assert_eq!(sources.load(id, 7..).unwrap(), b"world!");
-        assert_eq!(sources.cached_range(id), Some(Range::from(..13)));
-        assert_eq!(sources.load(id, 5..7).unwrap(), b", ");
-        assert_eq!(sources.cached_range(id), Some(Range::from(..13)));
-        assert_eq!(sources.load(id, ..).unwrap(), b"Hello, world!");
-        assert_eq!(sources.cached_range(id), Some(Range::from(..13)));
+        let source: &mut Source = sources.add("test", Cursor::new(b"Hello, world!"), 13);
+        let id: u64 = source.id;
+        assert_eq!(source.cached(), b"");
+        assert_eq!(source.load(..5).unwrap(), b"Hello");
+        assert_eq!(source.cached(), b"Hello");
+        assert_eq!(source.load(7..).unwrap(), b"world!");
+        assert_eq!(source.cached(), b"Hello, world!");
+        assert_eq!(source.load(5..7).unwrap(), b", ");
+        assert_eq!(source.cached(), b"Hello, world!");
+        assert_eq!(source.load(..).unwrap(), b"Hello, world!");
+        assert_eq!(source.cached(), b"Hello, world!");
 
         // Do some unloading and check how things are
-        assert_eq!(sources.unload(id), true);
-        assert_eq!(sources.unload(id), false);
+        assert_eq!(source.unload(), true);
+        assert_eq!(source.unload(), false);
         assert_eq!(sources.unload_all(), false);
-        assert_eq!(sources.cached_range(id), None);
-        assert_eq!(sources.load(id, 5..7).unwrap(), b", ");
-        assert_eq!(sources.cached_range(id), Some(Range::from(5..7)));
+        let source: &mut Source = sources.get_mut(id).unwrap(); // Necessary to break up borrows
+        assert_eq!(source.cached(), b"");
+        assert_eq!(source.load(5..7).unwrap(), b", ");
+        assert_eq!(source.cached(), b", ");
     }
 }
