@@ -13,20 +13,13 @@ use super::super::{NibbleError, Parsable, Slice};
 
 /***** FORMATTERS *****/
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct VecFormatter<F> {
-    /// The inner formatter
-    fmt: F,
-}
+pub struct VecFormatter<F>(pub F);
 impl<F: Display> Display for VecFormatter<F> {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         write!(f, "zero or more occurrences of ")?;
-        Display::fmt(&self.fmt, f)
+        Display::fmt(&self.0, f)
     }
-}
-impl<F> From<F> for VecFormatter<F> {
-    #[inline]
-    fn from(value: F) -> Self { Self { fmt: value } }
 }
 
 
@@ -39,7 +32,7 @@ impl<E, T: Parsable<E>> Parsable<E> for Vec<T> {
     type Error = T::Error;
 
     #[inline]
-    fn expects() -> Self::Formatter { VecFormatter { fmt: T::expects() } }
+    fn expects() -> Self::Formatter { VecFormatter(T::expects()) }
 
     #[inline]
     fn parse(mut input: Slice<E>) -> Result<(Self, Slice<E>), NibbleError<Self::Formatter, Self::Error>> {

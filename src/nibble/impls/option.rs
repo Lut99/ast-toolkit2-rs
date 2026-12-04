@@ -14,19 +14,13 @@ use super::super::{NibbleError, Parsable};
 /***** FORMATTERS *****/
 /// Formatter for [`Option::expects()`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct OptionFormatter<F> {
-    fmt: F,
-}
+pub struct OptionFormatter<F>(pub F);
 impl<F: Display> Display for OptionFormatter<F> {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         write!(f, "optionally ")?;
-        Display::fmt(&self.fmt, f)
+        Display::fmt(&self.0, f)
     }
-}
-impl<F> From<F> for OptionFormatter<F> {
-    #[inline]
-    fn from(value: F) -> Self { Self { fmt: value } }
 }
 
 
@@ -39,7 +33,7 @@ impl<T: Parsable<E>, E> Parsable<E> for Option<T> {
     type Error = T::Error;
 
     #[inline]
-    fn expects() -> Self::Formatter { OptionFormatter { fmt: T::expects() } }
+    fn expects() -> Self::Formatter { OptionFormatter(T::expects()) }
 
     /// NOTE: This parser can never be [`NibbleError::Unmatched`] (as it will simply return
     /// [`None`] then).
