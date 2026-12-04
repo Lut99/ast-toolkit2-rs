@@ -5,40 +5,8 @@
 //!   Implements an error that does type erasure.
 //
 
-use std::any::Any;
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FResult};
-
-
-/***** HELPERS *****/
-/// Special trait wrapping [`PartialEq`] but for dynamic objects.
-trait DynEq {
-    fn as_any(&self) -> &dyn Any;
-
-    fn dyn_eq(&self, other: &dyn DynEq) -> bool;
-    fn dyn_ne(&self, other: &dyn DynEq) -> bool;
-}
-impl<T: 'static + PartialEq> DynEq for T {
-    #[inline(always)]
-    fn as_any(&self) -> &dyn Any { self }
-
-    #[inline]
-    fn dyn_eq(&self, other: &dyn DynEq) -> bool {
-        let other = (*other).as_any();
-        let Some(other) = other.downcast_ref::<T>() else { return false };
-        self.eq(other)
-    }
-
-    #[inline]
-    fn dyn_ne(&self, other: &dyn DynEq) -> bool {
-        let other = other.as_any();
-        let Some(other) = other.downcast_ref::<T>() else { return false };
-        self.eq(other)
-    }
-}
-
-
-
 
 
 /***** LIBRARY *****/
@@ -47,7 +15,7 @@ impl<T: 'static + PartialEq> DynEq for T {
 /// It is literally a wrapper around [`Box`] for `dyn Error`, except that that doesn't implement
 /// [`Error`] because it isn't size. A shame.
 ///
-/// Through nothing short of magic, this type also implements [`PartialEq`] for convenient
+/// Through nothing short of "magic", this type also implements [`PartialEq`] for convenient
 /// debugging.
 #[derive(Debug)]
 pub struct DynError(pub Box<dyn 'static + Error>);
@@ -62,9 +30,9 @@ impl Display for DynError {
 }
 impl PartialEq for DynError {
     #[inline(always)]
-    fn eq(&self, other: &Self) -> bool { self.dyn_eq(other) }
+    fn eq(&self, other: &Self) -> bool { format!("{:?}", self.0) == format!("{:?}", other.0) }
     #[inline(always)]
-    fn ne(&self, other: &Self) -> bool { self.dyn_ne(other) }
+    fn ne(&self, other: &Self) -> bool { format!("{:?}", self.0) != format!("{:?}", other.0) }
 }
 impl Error for DynError {
     #[inline(always)]
