@@ -318,7 +318,7 @@ impl<'a, T> Slice<'a, T> {
     pub const fn error_loc(&self) -> Loc {
         let mut loc = Loc::encapsulate(self.id);
         loc.range.pos = self.offset as u64;
-        loc.range.len = Length::Indefinite;
+        loc.range.len = Length::Fixed(0);
         loc
     }
 }

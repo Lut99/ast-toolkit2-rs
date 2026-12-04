@@ -65,7 +65,7 @@ fn test_enum_parsable_punct() {
     let input4 = Slice::with_raw_id(0, b"");
     assert_eq!(Punct::parse(input1), Ok((Punct::Dot(Dot(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
     assert_eq!(Punct::parse(input2), Ok((Punct::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
-    assert_eq!(Punct::parse(input3), Err(NibbleError::Unmatched(BranchFormatter2("\".\"", "\",\""), Loc::encapsulate_range(0, ..))));
+    assert_eq!(Punct::parse(input3), Err(NibbleError::Unmatched(BranchFormatter2("\".\"", "\",\""), Loc::encapsulate_range(0, 0..0))));
     assert_eq!(
         Punct::parse(input4),
         Err(NibbleError::NotEnough(BranchFormatter2("\".\"", "\",\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))
@@ -101,7 +101,7 @@ fn test_enum_parsable_nested_sequence() {
     );
     assert_eq!(
         NestedSequence::parse(input4),
-        Err(NibbleError::Unmatched(BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""), Loc::encapsulate_range(0, ..)))
+        Err(NibbleError::Unmatched(BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""), Loc::encapsulate_range(0, 0..0)))
     );
     assert_eq!(
         NestedSequence::parse(input5),
