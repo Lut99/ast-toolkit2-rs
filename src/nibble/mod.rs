@@ -44,7 +44,7 @@ pub mod prelude {
 /// The main trait of the nibble library: defines that a node is parsable.
 pub trait Parsable<E>: Sized {
     /// The type that formats what we expected if we didn't match the parent item.
-    type Formatter: Debug + Display;
+    type Formatter: 'static + Debug + Display;
     /// The type of error returned when parsing fails.
     type Error: 'static + Error;
 
