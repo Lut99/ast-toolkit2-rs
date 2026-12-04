@@ -18,7 +18,7 @@
 // Modules
 pub mod convert;
 pub mod error;
-mod impls;
+pub mod impls;
 #[cfg(feature = "proc-macros")]
 pub mod macros;
 mod slice;

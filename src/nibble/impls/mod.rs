@@ -7,5 +7,5 @@
 
 // The modules doing the implementations
 mod boxed;
-mod option;
-mod vec;
+pub mod option;
+pub mod vec;
