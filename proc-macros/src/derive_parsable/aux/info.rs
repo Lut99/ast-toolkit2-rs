@@ -40,34 +40,38 @@ pub struct FieldInfo {
     pub ty:     Type,
     pub as_ty:  Option<Type>,
     pub try_as: bool,
+    pub cut:    bool,
     pub skip:   bool,
 }
 impl FieldInfo {
+    /// Returns a list of FieldInfos from a [`Fields`].
+    pub fn from_fields(fields: Fields) -> Result<Vec<Self>, Error> {
+        let mut cut: bool = false;
+        let mut res = Vec::with_capacity(fields.len());
+        for (i, field) in fields.into_iter().enumerate() {
+            let span = field.span();
+            let Field { attrs, vis: _, modifiers: _, ident, colon_token: _, ty, default: _ } = field;
+
+            // Read attributes for this field
+            let field_attrs: Vec<FieldAttr> = parse_parse_attrs(&attrs)?;
+            let try_as_ty: Option<&Type> = FieldAttr::has_try_as(&field_attrs);
+            let as_ty: Option<Type> = FieldAttr::has_as(&field_attrs).or(try_as_ty).cloned();
+            let try_as: bool = try_as_ty.is_some();
+            cut |= FieldAttr::has_cut(&field_attrs);
+            let skip: bool = FieldAttr::has_skip(&field_attrs);
+
+            // Compute some names for this field and done
+            let name: Ident = ident.unwrap_or_else(|| Ident::new(&format!("field{i}"), span));
+            res.push(Self { name, ty, as_ty, try_as, cut, skip });
+        }
+        Ok(res)
+    }
+
+
+
     /// Returns the type we're actually parsing.
     #[inline]
     pub fn parsed_ty(&self) -> &Type { self.as_ty.as_ref().unwrap_or(&self.ty) }
-}
-impl TryFrom<(usize, Field)> for FieldInfo {
-    type Error = Error;
-
-    #[inline]
-    fn try_from((i, field): (usize, Field)) -> Result<Self, Self::Error> {
-        let span = field.span();
-        let Field { attrs, vis: _, modifiers: _, ident, colon_token: _, ty, default: _ } = field;
-
-        // Read attributes for this field
-        let field_attrs: Vec<FieldAttr> = parse_parse_attrs(&attrs)?;
-        let try_as_ty: Option<&Type> = FieldAttr::has_try_as(&field_attrs);
-        let as_ty: Option<Type> = FieldAttr::has_as(&field_attrs).or(try_as_ty).cloned();
-        let try_as: bool = try_as_ty.is_some();
-        let skip: bool = FieldAttr::has_skip(&field_attrs);
-
-        // Compute some names for this field
-        let name: Ident = ident.unwrap_or_else(|| Ident::new(&format!("field{i}"), span));
-
-        // Done!
-        Ok(Self { name, ty, as_ty, try_as, skip })
-    }
 }
 
 
@@ -95,7 +99,7 @@ impl TryFrom<Variant> for VariantInfo {
         // Read attributes for this variant
         let attrs: Vec<VariantAttr> = parse_parse_attrs(&attrs)?;
         let struct_ty = StructTy::from(&fields);
-        let fields: Vec<FieldInfo> = fields.into_iter().enumerate().map(FieldInfo::try_from).collect::<Result<Vec<FieldInfo>, Error>>()?;
+        let fields: Vec<FieldInfo> = FieldInfo::from_fields(fields)?;
         let skip: bool = VariantAttr::has_skip(&attrs);
 
         // Done!

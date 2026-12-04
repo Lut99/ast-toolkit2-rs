@@ -263,11 +263,16 @@ impl<'f> SeqErr<'f> {
                 fields: self.1,
                 elem_fn: |field, tokens| {
                     let ty = field.parsed_ty();
-                    if field.try_as {
+                    let res = if field.try_as {
                         let og_ty = &field.ty;
-                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TryAsError<<#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error, <#og_ty as ::std::convert::TryFrom<#ty>>::Error> });
+                        quote! { ::ast_toolkit2::nibble::macros::TryAsError<<#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error, <#og_ty as ::std::convert::TryFrom<#ty>>::Error> }
                     } else {
-                        tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error });
+                        quote! { <#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Error }
+                    };
+                    if field.cut {
+                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::CutError<<#ty as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::Formatter, #res> });
+                    } else {
+                        tokens.extend(res);
                     }
                 },
                 ty: GeneratorTy::Error,
@@ -282,16 +287,17 @@ impl<'f> SeqErr<'f> {
     /// # Arguments
     /// - `err`: The identifier of the error to put in the variable.
     /// - `try_as_error`: Whether or not this failed on conversion (true) or on parsing (false).
+    /// - `cut_error`: Whether or not this field is failing while cutting errors.
     /// - `nth`: The index of the failed parser in the total sequence of parsers.
     #[inline(always)]
-    pub fn constr<'i>(&self, err: &'i Ident, try_as_error: bool, nth: usize) -> impl 'i + ToTokens
+    pub fn constr<'i>(&self, err: &'i Ident, try_as_error: bool, cut_error: bool, nth: usize) -> impl 'i + ToTokens
     where
         'f: 'i,
     {
-        struct Generator<'i>(bool, &'i Ident, &'i FieldInfo, bool, usize, usize);
+        struct Generator<'i>(bool, &'i Ident, &'i FieldInfo, bool, bool, usize, usize);
         impl<'i> ToTokens for Generator<'i> {
             fn to_tokens(&self, tokens: &mut TokenStream2) {
-                let Self(recursive, ident, info, try_as_error, i, total) = self;
+                let Self(recursive, ident, info, try_as_error, cut_as_error, i, total) = self;
 
                 // Don't bother if there's only 1 left
                 if *total == 1 {
@@ -316,28 +322,37 @@ impl<'f> SeqErr<'f> {
                 if *total <= 16 || *i < 15 {
                     let err = Ident::new(&format!("Error{}", (*total).min(16)), Span::call_site());
                     let var = Ident::new(&format!("Parser{}", i % 16 + 1), Span::call_site());
-                    let res = if info.try_as {
+                    let inner = if info.try_as {
                         if *try_as_error {
-                            quote! { ::ast_toolkit2::nibble::macros::#err::#var(::ast_toolkit2::nibble::macros::TryAsError::Parse(#ident)) }
+                            quote! { ::ast_toolkit2::nibble::macros::TryAsError::Parse(#ident) }
                         } else {
-                            quote! { ::ast_toolkit2::nibble::macros::#err::#var(::ast_toolkit2::nibble::macros::TryAsError::TryAs(#ident)) }
+                            quote! { ::ast_toolkit2::nibble::macros::TryAsError::TryAs(#ident) }
                         }
                     } else {
-                        quote! { ::ast_toolkit2::nibble::macros::seqs::#err::#var(#ident) }
+                        ident.to_token_stream()
+                    };
+                    let res = if info.cut {
+                        if *cut_as_error {
+                            quote! { ::ast_toolkit2::nibble::macros::seqs::#err::#var(::ast_toolkit2::nibble::macros::CutError(#inner)) }
+                        } else {
+                            quote! { ::ast_toolkit2::nibble::macros::seqs::#err::#var(::ast_toolkit2::nibble::macros::CutError(::ast_toolkit2::nibble::error::NibbleError::Error(#inner))) }
+                        }
+                    } else {
+                        quote! { ::ast_toolkit2::nibble::macros::seqs::#err::#var(#inner) }
                     };
                     if *recursive {
                         tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(#res) });
                     } else {
-                        tokens.extend(res)
+                        tokens.extend(res);
                     }
                 } else {
-                    let res = Self(*recursive, ident, info, *try_as_error, *i - 15, *total - 15).into_token_stream();
+                    let res = Self(*recursive, ident, info, *try_as_error, *cut_as_error, *i - 15, *total - 15).into_token_stream();
                     tokens.extend(quote! { ::ast_toolkit2::nibble::macros::seqs::Error16::Parser16(#res) });
                 }
             }
         }
 
-        Generator(self.0, err, &self.1[nth], try_as_error, nth, self.1.into_iter().filter(|f| !f.skip).count())
+        Generator(self.0, err, &self.1[nth], try_as_error, cut_error, nth, self.1.into_iter().filter(|f| !f.skip).count())
     }
 }
 
@@ -444,6 +459,7 @@ mod tests {
                 }),
                 as_ty:  None,
                 try_as: false,
+                cut:    false,
                 skip:   false,
             })
             .collect::<Vec<FieldInfo>>();
@@ -498,11 +514,11 @@ mod tests {
              ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error > > > > >"
         );
         assert_eq!(
-            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, 16).into_token_stream().to_string(),
+            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, false, 16).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser2 (err))"
         );
         assert_eq!(
-            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, 33).into_token_stream().to_string(),
+            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, false, 33).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: \
              ast_toolkit2 :: nibble :: macros :: Error16 :: Parser4 (err)))"
         );
@@ -527,6 +543,7 @@ mod tests {
                 }),
                 as_ty:  None,
                 try_as: false,
+                cut:    false,
                 skip:   false,
             })
             .collect::<Vec<FieldInfo>>();
@@ -557,7 +574,7 @@ mod tests {
              Parsable < :: std :: primitive :: u8 >> :: Error > >"
         );
         assert_eq!(
-            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, 30).into_token_stream().to_string(),
+            SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, false, 30).into_token_stream().to_string(),
             ":: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: Error16 :: Parser16 (err))"
         );
     }

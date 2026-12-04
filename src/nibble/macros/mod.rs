@@ -7,6 +7,7 @@
 //
 
 // Modules
+mod cut_error;
 mod dyn_error;
 pub mod parse;
 pub mod seqs;
@@ -15,6 +16,7 @@ mod try_as_error;
 // (Re-)Exports
 use std::sync::LazyLock;
 
+pub use cut_error::CutError;
 pub use dyn_error::DynError;
 pub use regex::bytes::{Match, Regex};
 pub use try_as_error::TryAsError;

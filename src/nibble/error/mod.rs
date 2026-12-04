@@ -178,14 +178,14 @@ impl<F: Display, E: Display> Display for NibbleError<F, E> {
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
             Self::Unmatched(fmt, _) => Display::fmt(fmt, f),
-            Self::NotEnough(_, Needed::Bounded(min, max), _) if min == max => {
-                write!(f, "Unexpected end of input (expected {min} elements more)")
+            Self::NotEnough(fmt, Needed::Bounded(min, max), _) if min == max => {
+                write!(f, "Unexpected end of input (expected {min} occurrence(s) of {fmt})")
             },
-            Self::NotEnough(_, Needed::Bounded(min, max), _) => {
-                write!(f, "Unexpected end of input (expected at least {min}, at most {max} elements more)")
+            Self::NotEnough(fmt, Needed::Bounded(min, max), _) => {
+                write!(f, "Unexpected end of input (expected at least {min}, at most {max} occurrence(s) of {fmt})")
             },
-            Self::NotEnough(_, Needed::AtLeast(min), _) => write!(f, "Unexpected end of input (expected at least {min} elements more)"),
-            Self::NotEnough(_, Needed::Unknown, _) => write!(f, "Unexpected end of input"),
+            Self::NotEnough(fmt, Needed::AtLeast(min), _) => write!(f, "Unexpected end of input (expected at least {min} occurrence(s) of {fmt})"),
+            Self::NotEnough(fmt, Needed::Unknown, _) => write!(f, "Unexpected end of input (expected {fmt})"),
             Self::Error(err) => Display::fmt(err, f),
         }
     }

@@ -75,7 +75,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
         Data::Struct(s) => {
             // Collect some more general information
             let struct_ty = StructTy::from(&s.fields);
-            let fields = s.fields.into_iter().enumerate().map(FieldInfo::try_from).collect::<Result<Vec<FieldInfo>, Error>>()?;
+            let fields = FieldInfo::from_fields(s.fields)?;
 
             // Just build a giant-ass struct out of it
             let struct_impl = StructImpl::new(recursive, &attrs, struct_ty, &fields)?;

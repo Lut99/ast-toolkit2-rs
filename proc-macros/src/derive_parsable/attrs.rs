@@ -5,6 +5,7 @@
 //!   Defines attributes recognized by `Parsable`.
 //
 
+use proc_macro2::Span;
 use syn::ext::IdentExt as _;
 use syn::parse::{Parse, ParseStream, Parser as _};
 use syn::punctuated::Punctuated;
@@ -348,6 +349,8 @@ impl Parse for VariantAttr {
 pub enum FieldAttr {
     /// Parses another type, then uses from to turn A into B.
     As { other: Type },
+    /// This field (and subsequent ones) are cut.
+    Cut(Span),
     /// Skips this field, using its default implementation instead.
     Skip,
     /// Parses another type, then uses try_from to turn A into B.
@@ -372,7 +375,10 @@ impl FieldAttr {
     }
 
     #[inline]
-    pub fn has_skip(attrs: &[Self]) -> bool { attrs.iter().find(|a| matches!(a, Self::Skip)).is_some() }
+    pub fn has_cut(attrs: &[Self]) -> bool { attrs.iter().any(|a| matches!(a, Self::Cut(_))) }
+
+    #[inline]
+    pub fn has_skip(attrs: &[Self]) -> bool { attrs.iter().any(|a| matches!(a, Self::Skip)) }
 }
 impl Attribute for FieldAttr {
     const ACCEPTS_NODE: bool = false;
@@ -383,6 +389,9 @@ impl Attribute for FieldAttr {
             && Self::has_try_as(attrs).is_some()
         {
             return Err(Error::new(other.span(), "`as` and `try_as` are mutually exclusive"));
+        }
+        if let Some(span) = attrs.into_iter().filter_map(|a| if let Self::Cut(span) = a { Some(span) } else { None }).skip(1).next() {
+            return Err(Error::new(*span, "Can only have one `#[parse(cut)]` per struct"));
         }
         Ok(())
     }
@@ -399,6 +408,8 @@ impl Parse for FieldAttr {
         } else if ident == "try_as" {
             input.parse::<Token![=]>()?;
             Ok(Self::TryAs { other: input.parse()? })
+        } else if ident == "cut" {
+            Ok(Self::Cut(ident.span()))
         } else if ident == "skip" {
             Ok(Self::Skip)
         } else {

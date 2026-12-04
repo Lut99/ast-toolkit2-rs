@@ -9,6 +9,7 @@ use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
 use ast_toolkit2::nibble::convert::ParseIntError;
 use ast_toolkit2::nibble::error::Needed;
+use ast_toolkit2::nibble::macros::CutError;
 use ast_toolkit2::nibble::macros::seqs::*;
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
@@ -49,6 +50,13 @@ struct SkipLong {
     dot2:  Dot,
     #[parse(skip)]
     extra: String,
+}
+
+#[derive(Debug, Eq, PartialEq, Parsable)]
+struct Cut {
+    dot1: Dot,
+    #[parse(cut)]
+    dot2: Dot,
 }
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
@@ -252,6 +260,15 @@ fn test_struct_parsable_seq_skip() {
     assert_eq!(
         SkipLong::parse(input4),
         Err(NibbleError::NotEnough(SeqFormatter2("\".\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 0..0)))
+    );
+}
+
+#[test]
+fn test_struct_parsable_seq_cut() {
+    let input1 = Slice::with_raw_id(0, b".,");
+    assert_eq!(
+        Cut::parse(input1),
+        Err(NibbleError::Error(Error2::Parser2(CutError(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2))))))
     );
 }
 
