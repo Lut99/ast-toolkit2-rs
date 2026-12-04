@@ -25,7 +25,7 @@ mod slice;
 
 // Imports
 use std::error::Error;
-use std::fmt::Display;
+use std::fmt::{Debug, Display};
 
 #[cfg(feature = "proc-macros")]
 pub use ast_toolkit2_proc_macros::Parsable;
@@ -44,7 +44,7 @@ pub mod prelude {
 /// The main trait of the nibble library: defines that a node is parsable.
 pub trait Parsable<E>: Sized {
     /// The type that formats what we expected if we didn't match the parent item.
-    type Formatter: Display;
+    type Formatter: Debug + Display;
     /// The type of error returned when parsing fails.
     type Error: 'static + Error;
 
