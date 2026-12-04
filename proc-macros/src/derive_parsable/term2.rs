@@ -56,12 +56,12 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
 
             // Write the parse step
             tokens.extend(quote! {
-                let (loc, rem) = ::ast_toolkit2::nibble::macros::parse_term_kw_impl(#expects, #term, &REGEX, rem)?;
+                let (loc, rem) = ::ast_toolkit2::nibble::macros::parse::parse_term_kw_impl(#expects, #term, &REGEX, rem)?;
             });
         } else {
             // Write the parse step
             tokens.extend(quote! {
-                let (loc, rem) = ::ast_toolkit2::nibble::macros::parse_term_punct_impl(#expects, #term, rem)?;
+                let (loc, rem) = ::ast_toolkit2::nibble::macros::parse::parse_term_punct_impl(#expects, #term, rem)?;
             });
         }
 

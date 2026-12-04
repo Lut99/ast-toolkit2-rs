@@ -137,17 +137,17 @@ impl<'a, F: Skippable> ToTokens for Generator<'a, F> {
         if self.use_parens_instead_of_chevrons {
             if self.recursive && !self.ty.is_err() {
                 tokens.extend(
-                    quote! { ::std::boxed::Box::new(::ast_toolkit2::nibble::macros::#name(#res)) as ::std::boxed::Box<dyn ::std::fmt::Display> },
+                    quote! { ::std::boxed::Box::new(::ast_toolkit2::nibble::macros::seqs::#name(#res)) as ::std::boxed::Box<dyn ::std::fmt::Display> },
                 );
             } else if self.recursive {
-                tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(::ast_toolkit2::nibble::macros::#name(#res)) });
+                tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(::ast_toolkit2::nibble::macros::seqs::#name(#res)) });
             } else {
-                tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#name(#res) });
+                tokens.extend(quote! { ::ast_toolkit2::nibble::macros::seqs::#name(#res) });
             }
         } else {
             #[cfg(debug_assertions)]
             assert!(!self.recursive);
-            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#name<#res> });
+            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::seqs::#name<#res> });
         }
     }
 }
@@ -323,7 +323,7 @@ impl<'f> SeqErr<'f> {
                             quote! { ::ast_toolkit2::nibble::macros::#err::#var(::ast_toolkit2::nibble::macros::TryAsError::TryAs(#ident)) }
                         }
                     } else {
-                        quote! { ::ast_toolkit2::nibble::macros::#err::#var(#ident) }
+                        quote! { ::ast_toolkit2::nibble::macros::seqs::#err::#var(#ident) }
                     };
                     if *recursive {
                         tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(#res) });
@@ -332,7 +332,7 @@ impl<'f> SeqErr<'f> {
                     }
                 } else {
                     let res = Self(*recursive, ident, info, *try_as_error, *i - 15, *total - 15).into_token_stream();
-                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::Error16::Parser16(#res) });
+                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::seqs::Error16::Parser16(#res) });
                 }
             }
         }
@@ -399,11 +399,11 @@ impl<'a, 'f> BranchErr<'a, 'f> {
                     if *recursive {
                         tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError::new(::ast_toolkit2::nibble::macros::#err::#var(#ident)) });
                     } else {
-                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::#err::#var(#ident) });
+                        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::seqs::#err::#var(#ident) });
                     }
                 } else {
                     let res = Self(*recursive, ident, *try_as_error, *i - 15, *total - 15).into_token_stream();
-                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::Error16::Parser16(#res) });
+                    tokens.extend(quote! { ::ast_toolkit2::nibble::macros::seqs::Error16::Parser16(#res) });
                 }
             }
         }

@@ -9,7 +9,7 @@ use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
 use ast_toolkit2::nibble::convert::ParseIntError;
 use ast_toolkit2::nibble::error::Needed;
-use ast_toolkit2::nibble::macros::*;
+use ast_toolkit2::nibble::macros::seqs::*;
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
 

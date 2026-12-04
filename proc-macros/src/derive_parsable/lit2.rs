@@ -57,7 +57,7 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
         let expects = self.1.expects.as_ref();
         tokens.extend(quote! {
             let ((value, loc), rem) = ::ast_toolkit2::nibble::error::ResultExt::map_nerr(
-                ::ast_toolkit2::nibble::macros::parse_lit_impl(#expects, &REGEX, rem),
+                ::ast_toolkit2::nibble::macros::parse::parse_lit_impl(#expects, &REGEX, rem),
                 #[allow(unreachable_code)]
                 |_| ::std::unreachable!(),
             )?;
