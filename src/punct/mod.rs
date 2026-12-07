@@ -11,7 +11,7 @@ mod iters;
 #[cfg(feature = "loc")]
 mod loc;
 #[cfg(feature = "nibble")]
-mod nibble;
+pub mod nibble;
 #[cfg(feature = "serde")]
 mod serde;
 #[cfg(feature = "tree")]
