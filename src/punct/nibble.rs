@@ -5,7 +5,7 @@
 //!   Defines compatability with nibble traits.
 //
 
-use std::error;
+use std::error::Error;
 use std::fmt::{self, Display, Result as FResult};
 
 use super::Punctuated;
@@ -15,8 +15,8 @@ use crate::nibble::{Parsable, Slice};
 
 /***** FORMATTERS *****/
 #[derive(Debug, Eq, PartialEq)]
-pub struct Formatter<V, P>(pub V, pub P);
-impl<V: Display, P: Display> Display for Formatter<V, P> {
+pub struct PunctFormatter<V, P>(pub V, pub P);
+impl<V: Display, P: Display> Display for PunctFormatter<V, P> {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> FResult {
         Display::fmt(&self.0, f)?;
@@ -31,11 +31,11 @@ impl<V: Display, P: Display> Display for Formatter<V, P> {
 
 /***** ERRORS *****/
 #[derive(Debug, Eq, PartialEq)]
-pub enum Error<V, P> {
+pub enum PunctError<V, P> {
     Value(V),
     Punct(P),
 }
-impl<V: Display, P: Display> Display for Error<V, P> {
+impl<V: Display, P: Display> Display for PunctError<V, P> {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> FResult {
         match self {
@@ -44,9 +44,9 @@ impl<V: Display, P: Display> Display for Error<V, P> {
         }
     }
 }
-impl<V: error::Error, P: error::Error> error::Error for Error<V, P> {
+impl<V: Error, P: Error> Error for PunctError<V, P> {
     #[inline]
-    fn source(&self) -> Option<&(dyn error::Error + 'static)> {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Value(v) => v.source(),
             Self::Punct(p) => p.source(),
@@ -60,11 +60,11 @@ impl<V: error::Error, P: error::Error> error::Error for Error<V, P> {
 
 /***** IMPLS *****/
 impl<V: Parsable<E>, P: Parsable<E>, E> Parsable<E> for Punctuated<V, P> {
-    type Formatter = Formatter<V::Formatter, P::Formatter>;
-    type Error = Error<V::Error, P::Error>;
+    type Formatter = PunctFormatter<V::Formatter, P::Formatter>;
+    type Error = PunctError<V::Error, P::Error>;
 
     #[inline]
-    fn expects() -> Self::Formatter { Formatter(V::expects(), P::expects()) }
+    fn expects() -> Self::Formatter { PunctFormatter(V::expects(), P::expects()) }
 
     #[inline]
     fn parse(mut rem: Slice<E>) -> Result<(Self, Slice<E>), crate::nibble::NibbleError<Self::Formatter, Self::Error>> {
@@ -80,7 +80,7 @@ impl<V: Parsable<E>, P: Parsable<E>, E> Parsable<E> for Punctuated<V, P> {
                     rem = rem2;
                 },
                 Err(NibbleError::Unmatched(_, _) | NibbleError::NotEnough(_, _, _)) => return Ok((res, rem)),
-                Err(NibbleError::Error(err)) => return Err(NibbleError::Error(Error::Value(err))),
+                Err(NibbleError::Error(err)) => return Err(NibbleError::Error(PunctError::Value(err))),
             }
 
             // Then parse the punctuation
@@ -90,7 +90,7 @@ impl<V: Parsable<E>, P: Parsable<E>, E> Parsable<E> for Punctuated<V, P> {
                     rem = rem2;
                 },
                 Err(NibbleError::Unmatched(_, _) | NibbleError::NotEnough(_, _, _)) => return Ok((res, rem)),
-                Err(NibbleError::Error(err)) => return Err(NibbleError::Error(Error::Punct(err))),
+                Err(NibbleError::Error(err)) => return Err(NibbleError::Error(PunctError::Punct(err))),
             }
         }
     }
