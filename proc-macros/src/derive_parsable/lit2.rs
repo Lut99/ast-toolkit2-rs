@@ -29,7 +29,7 @@ impl<'f> ToTokens for ErrTyImpl<'f> {
     #[inline]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         let ty = self.0;
-        tokens.extend(quote! { <#ty as ::ast_toolkit2::nibble::convert::Convert>::Error });
+        tokens.extend(quote! { ::ast_toolkit2::nibble::macros::ConvertError<<#ty as ::ast_toolkit2::nibble::convert::Convert>::Error> });
     }
 }
 
@@ -68,7 +68,7 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
         tokens.extend(quote! {
             let value = ::std::result::Result::map_err(
                 <#ty as ::ast_toolkit2::nibble::convert::Convert>::try_parse(value),
-                ::ast_toolkit2::nibble::error::NibbleError::Error
+                |err| ::ast_toolkit2::nibble::error::NibbleError::Error(::ast_toolkit2::nibble::macros::ConvertError(err, loc))
             )?;
         });
 

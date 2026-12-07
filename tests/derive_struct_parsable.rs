@@ -9,8 +9,8 @@ use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
 use ast_toolkit2::nibble::convert::ParseIntError;
 use ast_toolkit2::nibble::error::Needed;
-use ast_toolkit2::nibble::macros::CutError;
 use ast_toolkit2::nibble::macros::seqs::*;
+use ast_toolkit2::nibble::macros::{ConvertError, CutError};
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
 
@@ -159,9 +159,12 @@ fn test_struct_parsable_seq() {
     );
     assert_eq!(
         LitIntDot::parse(input5),
-        Err(NibbleError::Error(Error2::Parser1(ParseIntError::Overflow(
-            64,
-            b"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999".into()
+        Err(NibbleError::Error(Error2::Parser1(ConvertError(
+            ParseIntError::Overflow(
+                64,
+                b"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999".into()
+            ),
+            Loc::encapsulate_range(0, ..104)
         ))))
     );
     assert_eq!(
@@ -297,9 +300,12 @@ fn test_struct_parsable_lit() {
     assert_eq!(LitInt::parse(input4), Ok((LitInt { value: 1, loc: TestLoc::from(Loc::encapsulate_range(0, 0..1)) }, input4.slice(1..))));
     assert_eq!(
         LitInt::parse(input5),
-        Err(NibbleError::Error(ParseIntError::Overflow(
-            64,
-            b"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999".into()
+        Err(NibbleError::Error(ConvertError(
+            ParseIntError::Overflow(
+                64,
+                b"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999".into()
+            ),
+            Loc::encapsulate_range(0, ..104)
         )))
     );
     assert_eq!(LitInt::parse(input6), Err(NibbleError::Unmatched("a literal matching the regex \"^[0-9]+\"", Loc::encapsulate_range(0, ()))));
