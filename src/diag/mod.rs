@@ -17,6 +17,8 @@ mod diag;
 mod layout4;
 mod themes;
 
+use std::convert::Infallible;
+
 // Use 'em
 pub use annots::{Annotation, Severity};
 #[cfg(feature = "proc-macros")]
@@ -48,6 +50,23 @@ pub trait Diagnostic<E> {
     /// A fresh [`Diag`] that represents the diagnostic information of this type condensed down to
     /// something we can render.
     fn into_diag(self) -> Diag<E>;
+}
+
+// Std impls
+impl<E> Diagnostic<E> for Infallible {
+    #[inline(always)]
+    #[track_caller]
+    fn into_diag(self) -> Diag<E> {
+        #[cfg(debug_assertions)]
+        panic!("You should never be able to call this!");
+        // SAFETY: This is OK because `Infallible` is the never type and can never be constructed.
+        // Hence, there cannot be a `self` to call. Anybody doing so anyway is by definition unsafe
+        // and violating contracts.
+        #[cfg(not(debug_assertions))]
+        unsafe {
+            std::hint::unreachable_unchecked()
+        }
+    }
 }
 
 
