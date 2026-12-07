@@ -18,9 +18,9 @@
 // Modules
 pub mod convert;
 pub mod error;
-pub mod impls;
 #[cfg(feature = "proc-macros")]
 pub mod macros;
+pub mod parsers;
 mod slice;
 
 // Imports
@@ -35,8 +35,8 @@ pub use slice::Slice;
 
 /// Shorthand for including all the traits of this crate.
 pub mod prelude {
+    pub use super::Parsable;
     pub use super::error::ResultExt;
-    pub use super::{Parsable, Slice};
 }
 
 
@@ -64,6 +64,26 @@ pub trait Parsable<E>: Sized {
 
     /// The actual parsing function.
     ///
-    /// TODO.
+    /// The goal is to parse from the head of `input` until either:
+    /// - `Self` has been parsed, in which case, return `Self` and any part of the `input` not
+    ///   matched;
+    /// - `Self` was not recognized, but it might be something in another branch, in which case,
+    ///   return a [`NibbleError::Unmatched`];
+    /// - `Self` was not recognized but it may be if more input is given, in which case, return a
+    ///   [`NibbleError::NotEnough`]; or
+    /// - `Self` was recognized but the input was illegal, in which case, return a
+    ///   [`NibbleError::Error`].
+    ///
+    /// Furthermore, your function should be optimize for multiple successive calls.
+    ///
+    /// # Arguments
+    /// - `input`: The [`Slice`] representing the input that has yet been unparsed.
+    ///
+    /// # Returns
+    /// A tuple of `Self` and whatever part of `input` remains unparsed.
+    ///
+    /// # Errors
+    /// This function returns with a [`NibbleError`] if the input was somehow not `self`. The
+    /// specific variant relates to what extend this was the case.
     fn parse(input: Slice<E>) -> Result<(Self, Slice<E>), NibbleError<Self::Formatter, Self::Error>>;
 }

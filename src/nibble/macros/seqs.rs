@@ -20,7 +20,7 @@ macro_rules! seq_fmt_impl {
         // Do everything first
         ::paste::paste! {
             #[doc = concat!("Defines a formatter for a sequence of ", stringify!($no), " parsers.")]
-            #[derive(Debug, Eq, PartialEq)]
+            #[derive(Clone, Copy, Debug, Eq, PartialEq)]
             pub struct [<SeqFormatter $no>]<$([<F $prev>],)* [<F $no>]>(
                 $(
                     #[doc = concat!("Formatter for parser at position ", stringify!($prev), ".")]
@@ -65,7 +65,7 @@ macro_rules! branch_fmt_impl {
         // Do everything first
         ::paste::paste! {
             #[doc = concat!("Defines a formatter for a branch of ", stringify!($no), " parsers.")]
-            #[derive(Debug, Eq, PartialEq)]
+            #[derive(Clone, Copy, Debug, Eq, PartialEq)]
             pub struct [<BranchFormatter $no>]<$([<F $prev>],)* [<F $no>]>(
                 $(
                     #[doc = concat!("Formatter for parser at branch ", stringify!($prev), ".")]

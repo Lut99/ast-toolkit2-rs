@@ -10,6 +10,7 @@ use std::fmt::{self, Display, Result as FResult};
 
 use super::Punctuated;
 use crate::nibble::error::NibbleError;
+use crate::nibble::parsers::atleast::Collection;
 use crate::nibble::{Parsable, Slice};
 
 
@@ -69,6 +70,13 @@ impl<V: crate::diag::Diagnostic<E>, P: crate::diag::Diagnostic<E>, E> crate::dia
 
 
 /***** IMPLS *****/
+impl<V, P> Collection for Punctuated<V, P> {
+    #[inline(always)]
+    fn len(&self) -> usize { <Punctuated<V, P>>::len(self) }
+}
+
+
+
 impl<V: Parsable<E>, P: Parsable<E>, E> Parsable<E> for Punctuated<V, P> {
     type Formatter = PunctFormatter<V::Formatter, P::Formatter>;
     type Error = PunctError<V::Error, P::Error>;
