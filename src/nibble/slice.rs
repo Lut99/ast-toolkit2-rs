@@ -8,6 +8,9 @@
 use std::fmt::{Debug, Formatter, Result as FResult};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::{Deref, RangeFrom};
+use std::sync::LazyLock;
+
+use regex::bytes::Regex;
 
 use super::{NibbleError, Parsable};
 use crate::loc::{Length, Loc, Located};
@@ -303,6 +306,30 @@ impl<'a, T> Slice<'a, T> {
     /// A tuple with the parsed element (if any) and then the remaining slice.
     #[inline]
     pub fn parse<T2: Parsable<T>>(self) -> Result<(T2, Self), NibbleError<T2::Formatter, T2::Error>> { T2::parse(self) }
+}
+impl<'a> Slice<'a, u8> {
+    /// Pops any remaining whitespace off the Slice.
+    ///
+    /// What counts as whitespace is defined by [`regex`]'s `\s`-identifier (or, if `regex-unicode`
+    /// is not given, `[[:space:]]`).
+    ///
+    /// # Returns
+    /// A new Slice with the whitespace popped.
+    pub fn pop_whitespace(&self) -> Self {
+        static REGEX: LazyLock<Regex> = LazyLock::new(|| {
+            #[cfg(feature = "regex-unicode")]
+            {
+                Regex::new(r"^\s+").unwrap()
+            }
+            #[cfg(not(feature = "regex-unicode"))]
+            {
+                Regex::new(r"^[[:space:]]+").unwrap()
+            }
+        });
+
+        let slice = self.as_slice();
+        if let Some(m) = REGEX.find(slice) { self.slice(m.len()..) } else { *self }
+    }
 }
 
 // Loc
