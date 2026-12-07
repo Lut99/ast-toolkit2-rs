@@ -16,7 +16,7 @@ use super::super::formatter::replace::AftReplaceFormatter;
 use super::super::formatter::{main, replace, sourceless};
 use super::super::messages::LineAnnot;
 use super::Renderer;
-use crate::loc::Range;
+use crate::loc::{Length, Range};
 use crate::sources::{Source, Sources};
 
 
@@ -62,11 +62,23 @@ impl<'s, 'r, R> Utf8Renderer<'s, 'r, R> {
 // Auxillary
 impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
     /// Converts a range into the correct lines and positions relative to the lines.
+    ///
+    /// # Arguments
+    /// - `source_id`: The ID of the source to map for.
+    /// - `ranges`: The list of ranges to map.
+    ///   position!
     #[track_caller]
     fn range_to_2d(&self, source_id: u64, ranges: impl IntoIterator<Item = Range>) -> Vec<Vec<(u64, (usize, usize))>> {
-        // Order the sources incrementally from start position
+        // Run the sizes and sort them
         let mut ranges: Vec<(usize, Range)> = ranges.into_iter().enumerate().collect();
         ranges.sort_by_key(|(_, r)| r.pos);
+
+        // Pad empty ranges to be at least 1 to always render something
+        for (_, range) in &mut ranges {
+            if range.len == Length::Fixed(0) {
+                range.len = Length::Fixed(1);
+            }
+        }
 
         // Find the last possible range end and get the source text up to that point
         let source = self.sources.get(source_id).unwrap();
@@ -413,6 +425,8 @@ mod tests {
         let id: u64 = sources.add_bytes("ex1", b"Hello, world!\nHallo, wereld!\nGuten tag, werld!\n").id();
         let layouter = Utf8Renderer::new(100, &sources);
 
+        let range = Range { pos: 0, len: Length::Fixed(1) };
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 1))]]);
         let range = Range { pos: 0, len: Length::Fixed(13) };
         assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 13))]]);
         let range = Range { pos: 11, len: Length::Fixed(2) };
@@ -433,5 +447,10 @@ mod tests {
         assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 14)), (2, (0, 15)), (3, (0, 18))]]);
         let range = Range { pos: 0, len: Length::Fixed(48) };
         assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 14)), (2, (0, 15)), (3, (0, 18)), (4, (0, 1))]]);
+
+        let range = Range { pos: 0, len: Length::Fixed(0) };
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 1))]]);
+        let ranges = [Range { pos: 1, len: Length::Fixed(0) }, Range { pos: 0, len: Length::Fixed(3) }];
+        assert_eq!(layouter.range_to_2d(id, ranges), vec![vec![(1, (1, 1))], vec![(1, (0, 3))]]);
     }
 }

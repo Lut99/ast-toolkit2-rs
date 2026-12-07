@@ -126,8 +126,10 @@ impl<'s, 'r, R: BuildHasher> HexRenderer<'s, 'r, R> {
         let mut res = Vec::with_capacity(size_hint.1.unwrap_or(size_hint.0));
         for range in ranges {
             // Get the source's length and use that to resolve the range
+            // NOTE: We're padding the length to at least one to observe that we cannot render empty
+            // ranges.
             let source_len: u64 = self.sources.get(source_id).unwrap().len();
-            let (pos, len): (u64, u64) = (range.pos, range.len.fixed_or(source_len.saturating_sub(range.pos)));
+            let (pos, len): (u64, u64) = (range.pos, range.len.fixed_or(source_len.saturating_sub(range.pos)).max(1));
 
             // Split the range into lines
             let mut line: u64 = pos / 16;
@@ -516,6 +518,8 @@ mod tests {
         let id: u64 = sources.add_bytes("ex1", b"0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF").id();
         let layouter = HexRenderer::new(100, &sources);
 
+        let range = Range { pos: 0, len: Length::Fixed(1) };
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(0, (0, 1))]]);
         let range = Range { pos: 0, len: Length::Fixed(16) };
         assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(0, (0, 16))]]);
         let range = Range { pos: 14, len: Length::Fixed(2) };
@@ -530,6 +534,9 @@ mod tests {
         assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(0, (0, 16)), (1, (0, 16)), (2, (0, 16))]]);
         let range = Range { pos: 14, len: Length::Indefinite };
         assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(0, (14, 2)), (1, (0, 16)), (2, (0, 16))]]);
+
+        let range = Range { pos: 0, len: Length::Fixed(0) };
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(0, (0, 1))]]);
     }
 
     #[test]
