@@ -53,6 +53,16 @@ impl<V: Error, P: Error> Error for PunctError<V, P> {
         }
     }
 }
+#[cfg(feature = "diag")]
+impl<V: crate::diag::Diagnostic<E>, P: crate::diag::Diagnostic<E>, E> crate::diag::Diagnostic<E> for PunctError<V, P> {
+    #[inline]
+    fn into_diag(self) -> crate::diag::Diag<E> {
+        match self {
+            Self::Value(v) => v.into_diag(),
+            Self::Punct(p) => p.into_diag(),
+        }
+    }
+}
 
 
 

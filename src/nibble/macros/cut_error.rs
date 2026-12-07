@@ -22,3 +22,8 @@ impl<F: Debug + Display, E: Error> Error for CutError<F, E> {
     #[inline(always)]
     fn source(&self) -> Option<&(dyn Error + 'static)> { Error::source(&self.0) }
 }
+#[cfg(feature = "diag")]
+impl<F: Display, E: crate::diag::Diagnostic<E2> + Display, E2> crate::diag::Diagnostic<E2> for CutError<F, E> {
+    #[inline]
+    fn into_diag(self) -> crate::diag::Diag<E2> { self.0.into_diag() }
+}

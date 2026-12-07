@@ -9,6 +9,9 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FResult};
 
+#[cfg(feature = "nibble")]
+use crate::diag::Diagnostic;
+
 
 /***** LIBRARY *****/
 macro_rules! seq_fmt_impl {
@@ -133,6 +136,16 @@ macro_rules! error_impl {
                     match self {
                         $(Self::[<Parser $prev>](err) => err.source(),)*
                         Self::[<Parser $no>](err) => err.source(),
+                    }
+                }
+            }
+            #[cfg(feature = "diag")]
+            impl<EL, $([<E $prev>]: Diagnostic<EL>,)* [<E $no>]: Diagnostic<EL>> Diagnostic<EL> for [<Error $no>]<$([<E $prev>],)* [<E $no>]> {
+                #[inline]
+                fn into_diag(self) -> crate::diag::Diag<EL> {
+                    match self {
+                        $(Self::[<Parser $prev>](err) => err.into_diag(),)*
+                        Self::[<Parser $no>](err) => err.into_diag(),
                     }
                 }
             }

@@ -38,3 +38,20 @@ impl Error for DynError {
     #[inline(always)]
     fn source(&self) -> Option<&(dyn Error + 'static)> { self.0.source() }
 }
+#[cfg(feature = "diag")]
+impl<E> crate::diag::Diagnostic<E> for DynError {
+    #[inline]
+    fn into_diag(self) -> crate::diag::Diag<E> {
+        use crate::diag::{Severity, Theme};
+
+        // Sadly, type erasure means we can't walk the tree anymore...
+        crate::diag::Diag {
+            theme:  Theme::PLAIN,
+            sev:    Severity::Error,
+            code:   None,
+            msg:    self.0.to_string(),
+            notes:  Vec::new(),
+            annots: Vec::new(),
+        }
+    }
+}
