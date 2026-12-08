@@ -657,7 +657,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             Ok(quote! {
                 impl #impl_gen ::ast_toolkit2::diag::Diagnostic<#elemty> for #ident #ty_gen #where_clauses {
                     #[inline]
-                    fn into_diag(self) -> ::ast_toolkit2::diag::Diag<#elemty> {
+                    fn as_diag(&self) -> ::ast_toolkit2::diag::Diag<#elemty> {
                         #msg_build
                         #fields;
                         ::ast_toolkit2::diag::Diag {
@@ -734,7 +734,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             Ok(quote! {
                 impl #impl_gen ::ast_toolkit2::diag::Diagnostic<#elemty> for #ident #ty_gen #where_clauses {
                     #[inline]
-                    fn into_diag(self) -> ::ast_toolkit2::diag::Diag<#elemty> {
+                    fn as_diag(&self) -> ::ast_toolkit2::diag::Diag<#elemty> {
                         #msg_build
                         match self {
                             #(#variants)*

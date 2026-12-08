@@ -300,7 +300,7 @@ impl<'a, T> Slice<'a, T> {
 
     /// Parses a full type from the head off the slice, returning the remainder.
     ///
-    /// This function conveniently reverses the order on calling [`Parsable::parse()`].
+    /// This function conveniently reverses the order on calling [`Parser::parse()`].
     ///
     /// # Returns
     /// A tuple with the parsed element (if any) and then the remaining slice.
@@ -308,10 +308,22 @@ impl<'a, T> Slice<'a, T> {
     pub fn parse<T2: Parsable<T>>(self) -> Result<(T2, Self), NibbleError<T2::Formatter, T2::Error>> { T2::parse(self) }
 }
 impl<'a> Slice<'a, u8> {
+    /// Pops the head of the Slice according to the given [`Regex`].
+    ///
+    /// # Arguments
+    /// - `regex`: A [`Regex`] matching anything to pop off the head.
+    ///
+    /// # Returns
+    /// A new Slice advanced after anything matching `regex` at the head.
+    pub fn pop_regex(&self, regex: &Regex) -> Self {
+        let slice = self.as_slice();
+        if let Some(m) = regex.find(slice) { self.slice(m.len()..) } else { *self }
+    }
+
     /// Pops any remaining whitespace off the Slice.
     ///
     /// What counts as whitespace is defined by [`regex`]'s `\s`-identifier (or, if `regex-unicode`
-    /// is not given, `[[:space:]]`).
+    /// is not given, `[[:space:]]`). If you disagree, see [`Slice::pop_regex()`] instead.
     ///
     /// # Returns
     /// A new Slice with the whitespace popped.
@@ -327,8 +339,7 @@ impl<'a> Slice<'a, u8> {
             }
         });
 
-        let slice = self.as_slice();
-        if let Some(m) = REGEX.find(slice) { self.slice(m.len()..) } else { *self }
+        self.pop_regex(&REGEX)
     }
 }
 

@@ -14,7 +14,6 @@ use std::fmt::{Debug, Display, Formatter, Result as FResult};
 
 pub use result_ext::ResultExt;
 
-#[cfg(feature = "diag")]
 use crate::diag::{Annotation, Diag, Diagnostic, Severity, Theme};
 use crate::loc::test::TestLoc;
 use crate::loc::{Loc, Located};
@@ -238,7 +237,7 @@ impl<F, E: Located> Located for NibbleError<F, E> {
 // Diag
 impl<F: Display, E: Diagnostic<EL> + Display, EL> Diagnostic<EL> for NibbleError<F, E> {
     #[inline]
-    fn into_diag(self) -> Diag<EL> {
+    fn as_diag(&self) -> Diag<EL> {
         match self {
             err @ Self::Unmatched(_, loc) | err @ Self::NotEnough(_, _, loc) => Diag {
                 theme:  Theme::PLAIN,
@@ -248,7 +247,7 @@ impl<F: Display, E: Diagnostic<EL> + Display, EL> Diagnostic<EL> for NibbleError
                 notes:  Vec::new(),
                 annots: vec![Annotation::error(loc)],
             },
-            Self::Error(err) => err.into_diag(),
+            Self::Error(err) => err.as_diag(),
         }
     }
 }

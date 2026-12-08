@@ -31,7 +31,7 @@ use syn::{
 
 
 
-/// Given a set of [`Generics`], assigns each of them the `Parsable`-trait.
+/// Given a set of [`Generics`], assigns each of them the `Parser`-trait.
 ///
 /// # Arguments
 /// - `gens`: The [`Generics`] to inject the additional trait bounds in.

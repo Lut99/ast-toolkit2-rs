@@ -94,7 +94,7 @@ impl<E> Diag<E> {
     /// # Returns
     /// A new Diag as described by the type.
     #[inline]
-    pub fn from_diagnostic<T: Diagnostic<E>>(diag: T) -> Self { diag.into_diag() }
+    pub fn from_diagnostic<T: Diagnostic<E>>(diag: &T) -> Self { diag.as_diag() }
 }
 
 // Factory methods
@@ -210,7 +210,7 @@ impl<E> Diag<E> {
 }
 
 // Uniformity
-impl<E> Diagnostic<E> for Diag<E> {
-    #[inline]
-    fn into_diag(self) -> Diag<E> { self }
+impl<E: Clone> Diagnostic<E> for Diag<E> {
+    #[inline(always)]
+    fn as_diag(&self) -> Diag<E> { self.clone() }
 }

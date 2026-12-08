@@ -139,6 +139,6 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
                 }
             })
         },
-        Data::Union(DataUnion { union_token, .. }) => Err(Error::new(union_token.span, "Can only derive `Parsable` on structs or enums")),
+        Data::Union(DataUnion { union_token, .. }) => Err(Error::new(union_token.span, "Can only derive `Parser` on structs or enums")),
     }
 }

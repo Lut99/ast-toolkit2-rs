@@ -33,6 +33,9 @@ pub use convert::Convert;
 pub use error::NibbleError;
 pub use slice::Slice;
 
+use crate::diag::Diagnostic;
+use crate::loc::Located;
+
 /// Shorthand for including all the traits of this crate.
 pub mod prelude {
     pub use super::Parsable;
@@ -41,12 +44,14 @@ pub mod prelude {
 
 
 /***** LIBRARY *****/
-/// The main trait of the nibble library: defines that a node is parsable.
+/// The main trait of the nibble library: defines something parsable.
+///
+/// Usually, that something is `Self`.
 pub trait Parsable<E>: Sized {
     /// The type that formats what we expected if we didn't match the parent item.
     type Formatter: 'static + Debug + Display;
     /// The type of error returned when parsing fails.
-    type Error: 'static + Error;
+    type Error: 'static + Diagnostic<E> + Error + Located;
 
 
     /// Generates a description of what is expected when we try to parse this.

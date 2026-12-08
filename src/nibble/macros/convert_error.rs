@@ -8,9 +8,8 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FResult};
 
-#[cfg(feature = "diag")]
 use crate::diag::{Annotation, Diag, Diagnostic, Severity, Theme};
-use crate::loc::Loc;
+use crate::loc::{Loc, Located};
 
 
 /***** LIBRARY *****/
@@ -24,10 +23,9 @@ impl<E: Error> Error for ConvertError<E> {
     #[inline(always)]
     fn source(&self) -> Option<&(dyn Error + 'static)> { Error::source(&self.0) }
 }
-#[cfg(feature = "diag")]
 impl<E: Display, EL> Diagnostic<EL> for ConvertError<E> {
     #[inline]
-    fn into_diag(self) -> Diag<EL> {
+    fn as_diag(&self) -> Diag<EL> {
         Diag {
             theme:  Theme::PLAIN,
             sev:    Severity::Error,
@@ -37,4 +35,8 @@ impl<E: Display, EL> Diagnostic<EL> for ConvertError<E> {
             annots: vec![Annotation::error(self.1)],
         }
     }
+}
+impl<E> Located for ConvertError<E> {
+    #[inline(always)]
+    fn loc(&self) -> Loc { self.1 }
 }

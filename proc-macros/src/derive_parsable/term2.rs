@@ -10,7 +10,7 @@ use std::borrow::Cow;
 
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
-use syn::{Error, Ident, LitStr};
+use syn::{Error, Expr, ExprLit, Ident, Lit, LitStr};
 
 use super::attrs::StructAttribute;
 use super::aux::{ExtraPath, FieldInfo, StructTy};
@@ -34,7 +34,7 @@ impl ToTokens for ErrTyImpl {
 
 
 /// Generates the formatter constructor for [`TermImpl`].
-pub struct ExpectsImpl<'a>(&'a LitStr);
+pub struct ExpectsImpl<'a>(&'a Expr);
 impl<'a> ToTokens for ExpectsImpl<'a> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.to_tokens(tokens) }
@@ -86,7 +86,7 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
 /***** LIBRARY *****/
 /// Helper struct for generating terminal parsers.
 pub struct TermImpl<'f> {
-    expects: Cow<'f, LitStr>,
+    expects: Cow<'f, Expr>,
     term: &'f LitStr,
     sepcheck: Option<&'f LitStr>,
     only_field: Option<&'f Ident>,
@@ -103,8 +103,9 @@ impl<'f> TermImpl<'f> {
     #[inline]
     pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Option<Self>, Error> {
         if let Some(term) = A::has_term(attrs) {
-            let expects =
-                A::has_expects(attrs).map(Cow::Borrowed).unwrap_or_else(|| Cow::Owned(LitStr::new(&format!("{:?}", term.value()), term.span())));
+            let expects = A::has_expects(attrs).map(Cow::Borrowed).unwrap_or_else(|| {
+                Cow::Owned(Expr::Lit(ExprLit { attrs: Vec::new(), lit: Lit::Str(LitStr::new(&format!("{:?}", term.value()), term.span())) }))
+            });
             let sepcheck = A::has_sep_check(attrs);
             let only_field = if fields.len() == 1 {
                 if matches!(struct_ty, StructTy::Named) { Some(&fields.iter().next().unwrap().name) } else { None }

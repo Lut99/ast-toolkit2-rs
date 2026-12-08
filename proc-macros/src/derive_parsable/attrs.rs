@@ -10,7 +10,7 @@ use syn::ext::IdentExt as _;
 use syn::parse::{Parse, ParseStream, Parser as _};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned as _;
-use syn::{Error, Ident, LitStr, Meta, Token, Type};
+use syn::{Error, Expr, Ident, LitStr, Meta, Token, Type};
 
 
 /***** INTERFACE *****/
@@ -29,7 +29,7 @@ pub trait Attribute: Parse {
 /// Abstraction of anything functioning as a struct outer attribute.
 pub trait StructAttribute: Attribute {
     fn has_as(attrs: &[Self]) -> Option<&Type>;
-    fn has_expects(attrs: &[Self]) -> Option<&LitStr>;
+    fn has_expects(attrs: &[Self]) -> Option<&Expr>;
     fn has_lit(attrs: &[Self]) -> Option<&LitStr>;
     fn has_sep_check(attrs: &[Self]) -> Option<&LitStr>;
     fn has_term(attrs: &[Self]) -> Option<&LitStr>;
@@ -84,11 +84,11 @@ pub enum OuterAttr {
     /// Parses another type, then uses from to turn A into B.
     As { other: Type },
     /// Represents a custom expects string.
-    Expects { what: LitStr },
+    Expects { what: Expr },
     /// Represents that the struct is a literal.
     Lit { regex: LitStr },
     /// Asserts that this type recursese and we want to employ type erasure here.
-    Recursive { what: LitStr },
+    Recursive { what: Expr },
     /// Represents that we check that a token is not continued by...
     SepCheck { regex: LitStr },
     /// Represents that the struct is a terminal.
@@ -113,7 +113,7 @@ impl StructAttribute for OuterAttr {
         })
     }
     #[inline]
-    fn has_expects(attrs: &[Self]) -> Option<&LitStr> {
+    fn has_expects(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
             Self::Expects { what } => Some(what),
             Self::Recursive { what } => Some(what),
@@ -237,7 +237,7 @@ impl Parse for OuterAttr {
 /// Defines- and parses variant attributes.
 pub enum VariantAttr {
     /// Represents a custom expects string.
-    Expects { what: LitStr },
+    Expects { what: Expr },
     /// Represents that the struct is a literal.
     Lit { regex: LitStr },
     /// Represents that we check that a token is not continued by...
@@ -259,7 +259,7 @@ impl StructAttribute for VariantAttr {
     #[inline]
     fn has_as(_attrs: &[Self]) -> Option<&Type> { None }
     #[inline]
-    fn has_expects(attrs: &[Self]) -> Option<&LitStr> {
+    fn has_expects(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
             Self::Expects { what } => Some(what),
             _ => None,

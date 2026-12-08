@@ -7,7 +7,7 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, quote};
-use syn::{LitStr, Type};
+use syn::{Expr, Type};
 
 use super::attrs::StructAttribute;
 
@@ -15,7 +15,7 @@ use super::attrs::StructAttribute;
 /***** HELPERS *****/
 #[derive(Clone, Copy)]
 enum ExpectsStringOrFormatter<'f> {
-    Expects(&'f LitStr),
+    Expects(&'f Expr),
     Formatter(&'f Type),
 }
 
@@ -48,7 +48,7 @@ impl<'f> ToTokens for ErrTyImpl<'f> {
     #[inline]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         if self.0 {
-            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError });
+            tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError<::std::primitive::u8> });
             return;
         }
         let ty = self.1;

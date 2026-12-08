@@ -94,7 +94,7 @@ fn test_derive_diagnostic_structs() {
 
 
     const ID: u64 = 0;
-    assert_eq!(SimpleSyntaxSugar { loc: Loc::encapsulate(ID) }.into_diag(), Diag::<u8> {
+    assert_eq!(SimpleSyntaxSugar { loc: Loc::encapsulate(ID) }.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -102,7 +102,7 @@ fn test_derive_diagnostic_structs() {
         notes:  Vec::new(),
         annots: vec![Annotation { repl: None, msg: None, sev: Severity::Error, loc: Loc::encapsulate(ID) }],
     });
-    assert_eq!(SimpleVerbose { loc: Loc::encapsulate(ID) }.into_diag(), Diag::<u8> {
+    assert_eq!(SimpleVerbose { loc: Loc::encapsulate(ID) }.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -110,7 +110,7 @@ fn test_derive_diagnostic_structs() {
         notes:  Vec::new(),
         annots: vec![Annotation { repl: None, msg: None, sev: Severity::Error, loc: Loc::encapsulate(ID) }],
     });
-    assert_eq!(ExtraAnnot { loc: Loc::encapsulate_range(ID, ..3), reason: Loc::encapsulate_range(ID, 3..) }.into_diag(), Diag::<u8> {
+    assert_eq!(ExtraAnnot { loc: Loc::encapsulate_range(ID, ..3), reason: Loc::encapsulate_range(ID, 3..) }.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Help,
         code:   None,
@@ -123,7 +123,7 @@ fn test_derive_diagnostic_structs() {
             loc:  Loc::encapsulate_range(ID, 3..),
         }],
     });
-    assert_eq!(WithCode { loc: Loc::encapsulate(ID) }.into_diag(), Diag::<u8> {
+    assert_eq!(WithCode { loc: Loc::encapsulate(ID) }.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Warning,
         code:   Some("W001".into()),
@@ -138,7 +138,7 @@ fn test_derive_diagnostic_structs() {
             reason2: Loc::encapsulate_range(ID, 6..9),
             reason3: Loc::encapsulate_range(ID, 9..),
         }
-        .into_diag(),
+        .as_diag(),
         Diag {
             theme:  Theme::PLAIN,
             sev:    Severity::Error,
@@ -163,7 +163,7 @@ fn test_derive_diagnostic_structs() {
             ],
         }
     );
-    assert_eq!(ComplexFormat { code: 42, world: "world!", foo: "foo", loc: Loc::encapsulate(ID) }.into_diag(), Diag {
+    assert_eq!(ComplexFormat { code: 42, world: "world!", foo: "foo", loc: Loc::encapsulate(ID) }.as_diag(), Diag {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   Some("E42".into()),
@@ -176,7 +176,7 @@ fn test_derive_diagnostic_structs() {
             loc:  Loc::encapsulate(ID),
         }],
     });
-    assert_eq!(TupleFormat(42, "world!", "foo", Loc::encapsulate(ID)).into_diag(), Diag {
+    assert_eq!(TupleFormat(42, "world!", "foo", Loc::encapsulate(ID)).as_diag(), Diag {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   Some("E42".into()),
@@ -189,7 +189,7 @@ fn test_derive_diagnostic_structs() {
             loc:  Loc::encapsulate(ID),
         }],
     });
-    assert_eq!(TupleDefault(Loc::encapsulate(ID)).into_diag(), Diag::<u8> {
+    assert_eq!(TupleDefault(Loc::encapsulate(ID)).as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -197,7 +197,7 @@ fn test_derive_diagnostic_structs() {
         notes:  Vec::new(),
         annots: vec![Annotation { repl: None, msg: None, sev: Severity::Error, loc: Loc::encapsulate(ID) }],
     });
-    assert_eq!(DisplayError.into_diag(), Diag::<u8> {
+    assert_eq!(DisplayError.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -205,7 +205,7 @@ fn test_derive_diagnostic_structs() {
         notes:  Vec::new(),
         annots: Vec::new(),
     });
-    assert_eq!(Note.into_diag(), Diag::<u8> {
+    assert_eq!(Note.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -248,11 +248,11 @@ fn test_derive_diagnostic_enums() {
 
         // Complex formatting
         #[diag(error, code = ("E{}", code), msg = ("Hello, {}", world))]
-        #[annot(warning, repl<u8> = foo, msg = ("Goodbye, {:?}", world), loc)]
+        #[annot(warning, repl<u8> = *foo, msg = ("Goodbye, {:?}", world), loc)]
         ComplexFormat { code: u32, world: &'static str, foo: &'static str, loc: Loc },
 
         #[diag(error, code = ("E{f0}"), msg = ("Hello, {f1}"))]
-        #[annot(warning, repl<u8> = {2}, msg = ("Goodbye, {f1:?}"), loc = {3})]
+        #[annot(warning, repl<u8> = *{2}, msg = ("Goodbye, {f1:?}"), loc = {3})]
         TupleFormat(u32, &'static str, &'static str, Loc),
 
         // Tuple default loc testing
@@ -277,7 +277,7 @@ fn test_derive_diagnostic_enums() {
 
 
     const ID: u64 = 0;
-    assert_eq!(Test::SimpleSyntaxSugar { loc: Loc::encapsulate(ID) }.into_diag(), Diag::<u8> {
+    assert_eq!(Test::SimpleSyntaxSugar { loc: Loc::encapsulate(ID) }.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -285,7 +285,7 @@ fn test_derive_diagnostic_enums() {
         notes:  Vec::new(),
         annots: vec![Annotation { repl: None, msg: None, sev: Severity::Error, loc: Loc::encapsulate(ID) }],
     });
-    assert_eq!(Test::SimpleVerbose { loc: Loc::encapsulate(ID) }.into_diag(), Diag::<u8> {
+    assert_eq!(Test::SimpleVerbose { loc: Loc::encapsulate(ID) }.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -293,7 +293,7 @@ fn test_derive_diagnostic_enums() {
         notes:  Vec::new(),
         annots: vec![Annotation { repl: None, msg: None, sev: Severity::Error, loc: Loc::encapsulate(ID) }],
     });
-    assert_eq!(Test::ExtraAnnot { loc: Loc::encapsulate_range(ID, ..3), reason: Loc::encapsulate_range(ID, 3..) }.into_diag(), Diag::<u8> {
+    assert_eq!(Test::ExtraAnnot { loc: Loc::encapsulate_range(ID, ..3), reason: Loc::encapsulate_range(ID, 3..) }.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Help,
         code:   None,
@@ -306,7 +306,7 @@ fn test_derive_diagnostic_enums() {
             loc:  Loc::encapsulate_range(ID, 3..),
         }],
     });
-    assert_eq!(Test::WithCode { loc: Loc::encapsulate(ID) }.into_diag(), Diag::<u8> {
+    assert_eq!(Test::WithCode { loc: Loc::encapsulate(ID) }.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Warning,
         code:   Some("W001".into()),
@@ -321,7 +321,7 @@ fn test_derive_diagnostic_enums() {
             reason2: Loc::encapsulate_range(ID, 6..9),
             reason3: Loc::encapsulate_range(ID, 9..),
         }
-        .into_diag(),
+        .as_diag(),
         Diag {
             theme:  Theme::PLAIN,
             sev:    Severity::Error,
@@ -346,7 +346,7 @@ fn test_derive_diagnostic_enums() {
             ],
         }
     );
-    assert_eq!(Test::ComplexFormat { code: 42, world: "world!", foo: "foo", loc: Loc::encapsulate(ID) }.into_diag(), Diag {
+    assert_eq!(Test::ComplexFormat { code: 42, world: "world!", foo: "foo", loc: Loc::encapsulate(ID) }.as_diag(), Diag {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   Some("E42".into()),
@@ -359,7 +359,7 @@ fn test_derive_diagnostic_enums() {
             loc:  Loc::encapsulate(ID),
         }],
     });
-    assert_eq!(Test::TupleFormat(42, "world!", "foo", Loc::encapsulate(ID)).into_diag(), Diag {
+    assert_eq!(Test::TupleFormat(42, "world!", "foo", Loc::encapsulate(ID)).as_diag(), Diag {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   Some("E42".into()),
@@ -372,7 +372,7 @@ fn test_derive_diagnostic_enums() {
             loc:  Loc::encapsulate(ID),
         }],
     });
-    assert_eq!(Test::TupleDefault(Loc::encapsulate(ID)).into_diag(), Diag::<u8> {
+    assert_eq!(Test::TupleDefault(Loc::encapsulate(ID)).as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -380,7 +380,7 @@ fn test_derive_diagnostic_enums() {
         notes:  Vec::new(),
         annots: vec![Annotation { repl: None, msg: None, sev: Severity::Error, loc: Loc::encapsulate(ID) }],
     });
-    assert_eq!(Test::DisplayError.into_diag(), Diag::<u8> {
+    assert_eq!(Test::DisplayError.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,
@@ -388,7 +388,7 @@ fn test_derive_diagnostic_enums() {
         notes:  Vec::new(),
         annots: Vec::new(),
     });
-    assert_eq!(Test::Note.into_diag(), Diag::<u8> {
+    assert_eq!(Test::Note.as_diag(), Diag::<u8> {
         theme:  Theme::PLAIN,
         sev:    Severity::Error,
         code:   None,

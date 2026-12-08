@@ -9,8 +9,8 @@
 use std::error::Error;
 use std::fmt::{Display, Formatter, Result as FResult};
 
-#[cfg(feature = "nibble")]
-use crate::diag::Diagnostic;
+use crate::diag::{Diag, Diagnostic};
+use crate::loc::{Loc, Located};
 
 
 /***** LIBRARY *****/
@@ -139,13 +139,21 @@ macro_rules! error_impl {
                     }
                 }
             }
-            #[cfg(feature = "diag")]
+            impl<$([<E $prev>]: Located,)* [<E $no>]: Located> Located for [<Error $no>]<$([<E $prev>],)* [<E $no>]> {
+                #[inline]
+                fn loc(&self) -> Loc {
+                    match self {
+                        $(Self::[<Parser $prev>](err) => err.loc(),)*
+                        Self::[<Parser $no>](err) => err.loc(),
+                    }
+                }
+            }
             impl<EL, $([<E $prev>]: Diagnostic<EL>,)* [<E $no>]: Diagnostic<EL>> Diagnostic<EL> for [<Error $no>]<$([<E $prev>],)* [<E $no>]> {
                 #[inline]
-                fn into_diag(self) -> crate::diag::Diag<EL> {
+                fn as_diag(&self) -> Diag<EL> {
                     match self {
-                        $(Self::[<Parser $prev>](err) => err.into_diag(),)*
-                        Self::[<Parser $no>](err) => err.into_diag(),
+                        $(Self::[<Parser $prev>](err) => err.as_diag(),)*
+                        Self::[<Parser $no>](err) => err.as_diag(),
                     }
                 }
             }

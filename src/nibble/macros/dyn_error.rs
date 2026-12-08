@@ -6,7 +6,18 @@
 //
 
 use std::error::Error;
-use std::fmt::{Display, Formatter, Result as FResult};
+use std::fmt::{Debug, Display, Formatter, Result as FResult};
+
+use crate::diag::{Diag, Diagnostic};
+use crate::loc::{Loc, Located};
+
+
+/***** HELPERS *****/
+pub trait DiagnosticLocatedError<E>: Diagnostic<E> + Error + Located {}
+impl<T: Diagnostic<E> + Error + Located, E> DiagnosticLocatedError<E> for T {}
+
+
+
 
 
 /***** LIBRARY *****/
@@ -17,41 +28,41 @@ use std::fmt::{Display, Formatter, Result as FResult};
 ///
 /// Through nothing short of "magic", this type also implements [`PartialEq`] for convenient
 /// debugging.
-#[derive(Debug)]
-pub struct DynError(pub Box<dyn 'static + Error>);
-impl DynError {
+///
+/// # Note
+/// The listed [`DiagnosticLocatedError`] trait is derived for any type for which holds
+/// [`Diagnostic`], [`Error`] and [`Located`].
+pub struct DynError<E>(pub Box<dyn 'static + DiagnosticLocatedError<E>>);
+impl<E> DynError<E> {
     /// Constructor for the DynError.
     #[inline(always)]
-    pub fn new(err: impl 'static + Error) -> Self { Self(Box::new(err)) }
+    pub fn new(err: impl 'static + Diagnostic<E> + Error + Located) -> Self { Self(Box::new(err)) }
 }
-impl Display for DynError {
+impl<E> Debug for DynError<E> {
+    #[inline]
+    fn fmt(&self, f: &mut Formatter<'_>) -> FResult { Debug::fmt(&self.0, f) }
+}
+impl<E> Display for DynError<E> {
     #[inline(always)]
-    fn fmt(&self, f: &mut Formatter<'_>) -> FResult { self.0.fmt(f) }
+    fn fmt(&self, f: &mut Formatter<'_>) -> FResult { Display::fmt(&self.0, f) }
 }
-impl PartialEq for DynError {
+impl<E> PartialEq for DynError<E> {
+    /// NOTE: Compares by equality of debug string.
     #[inline(always)]
     fn eq(&self, other: &Self) -> bool { format!("{:?}", self.0) == format!("{:?}", other.0) }
+    /// NOTE: Compares by equality of debug string.
     #[inline(always)]
     fn ne(&self, other: &Self) -> bool { format!("{:?}", self.0) != format!("{:?}", other.0) }
 }
-impl Error for DynError {
+impl<E> Error for DynError<E> {
     #[inline(always)]
     fn source(&self) -> Option<&(dyn Error + 'static)> { self.0.source() }
 }
-#[cfg(feature = "diag")]
-impl<E> crate::diag::Diagnostic<E> for DynError {
+impl<E> Located for DynError<E> {
+    #[inline(always)]
+    fn loc(&self) -> Loc { self.0.loc() }
+}
+impl<E> Diagnostic<E> for DynError<E> {
     #[inline]
-    fn into_diag(self) -> crate::diag::Diag<E> {
-        use crate::diag::{Severity, Theme};
-
-        // Sadly, type erasure means we can't walk the tree anymore...
-        crate::diag::Diag {
-            theme:  Theme::PLAIN,
-            sev:    Severity::Error,
-            code:   None,
-            msg:    self.0.to_string(),
-            notes:  Vec::new(),
-            annots: Vec::new(),
-        }
-    }
+    fn as_diag(&self) -> Diag<E> { self.0.as_diag() }
 }

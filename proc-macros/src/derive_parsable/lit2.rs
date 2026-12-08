@@ -2,14 +2,14 @@
 //    by Lut99
 //
 //  Description:
-//!   An improved version of `Parsable` generation for literals.
+//!   An improved version of `Parser` generation for literals.
 //
 
 use std::borrow::Cow;
 
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
-use syn::{Error, Ident, LitStr, Type};
+use syn::{Error, Expr, ExprLit, Ident, Lit, LitStr, Type};
 
 use super::attrs::StructAttribute;
 use super::aux::{ExtraPath, FieldInfo, StructTy};
@@ -36,7 +36,7 @@ impl<'f> ToTokens for ErrTyImpl<'f> {
 
 
 /// Generates the formatter constructor for [`LitImpl`].
-pub struct ExpectsImpl<'a>(&'a LitStr);
+pub struct ExpectsImpl<'a>(&'a Expr);
 impl<'a> ToTokens for ExpectsImpl<'a> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.to_tokens(tokens) }
@@ -93,7 +93,7 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
 /***** LIBRARY *****/
 /// Helper struct for generating terminal parsers.
 pub struct LitImpl<'f> {
-    expects: Cow<'f, LitStr>,
+    expects: Cow<'f, Expr>,
     regex:   &'f LitStr,
     ty:      &'f Type,
     fields:  Option<(&'f Ident, &'f Ident)>,
@@ -110,9 +110,12 @@ impl<'f> LitImpl<'f> {
     #[inline]
     pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Option<Self>, Error> {
         if let Some(regex) = A::has_lit(attrs) {
-            let expects = A::has_expects(attrs)
-                .map(Cow::Borrowed)
-                .unwrap_or_else(|| Cow::Owned(LitStr::new(&format!("a literal matching the regex {:?}", regex.value()), regex.span())));
+            let expects = A::has_expects(attrs).map(Cow::Borrowed).unwrap_or_else(|| {
+                Cow::Owned(Expr::Lit(ExprLit {
+                    attrs: Vec::new(),
+                    lit:   Lit::Str(LitStr::new(&format!("a literal matching the regex {:?}", regex.value()), regex.span())),
+                }))
+            });
             let fs = if fields.len() == 2 {
                 if matches!(struct_ty, StructTy::Named) {
                     let mut iter = fields.iter();

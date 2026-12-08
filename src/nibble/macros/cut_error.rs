@@ -8,6 +8,8 @@
 use std::error::Error;
 use std::fmt::{Debug, Display, Formatter, Result as FResult};
 
+use crate::diag::{Diag, Diagnostic};
+use crate::loc::{Loc, Located};
 use crate::nibble::NibbleError;
 
 
@@ -22,8 +24,11 @@ impl<F: Debug + Display, E: Error> Error for CutError<F, E> {
     #[inline(always)]
     fn source(&self) -> Option<&(dyn Error + 'static)> { Error::source(&self.0) }
 }
-#[cfg(feature = "diag")]
-impl<F: Display, E: crate::diag::Diagnostic<E2> + Display, E2> crate::diag::Diagnostic<E2> for CutError<F, E> {
-    #[inline]
-    fn into_diag(self) -> crate::diag::Diag<E2> { self.0.into_diag() }
+impl<F: Display, E: Diagnostic<E2> + Display, E2> Diagnostic<E2> for CutError<F, E> {
+    #[inline(always)]
+    fn as_diag(&self) -> Diag<E2> { self.0.as_diag() }
+}
+impl<F, E: Located> Located for CutError<F, E> {
+    #[inline(always)]
+    fn loc(&self) -> Loc { self.0.loc() }
 }

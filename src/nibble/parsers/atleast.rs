@@ -16,9 +16,8 @@ use std::sync::{Arc, MutexGuard, RwLockReadGuard, RwLockWriteGuard};
 
 use super::super::error::{NibbleError, ResultExt as _};
 use super::super::{Parsable, Slice};
-#[cfg(feature = "diag")]
 use crate::diag::{Annotation, Diag, Diagnostic, Severity, Theme};
-use crate::loc::Loc;
+use crate::loc::{Loc, Located};
 
 
 /***** HELPER MACROS *****/
@@ -103,10 +102,9 @@ impl<const COUNT: usize, E: Error> Error for AtLeastError<COUNT, E> {
         }
     }
 }
-#[cfg(feature = "diag")]
 impl<const COUNT: usize, E: Diagnostic<EL> + Display, EL> Diagnostic<EL> for AtLeastError<COUNT, E> {
     #[inline]
-    fn into_diag(self) -> Diag<EL> {
+    fn as_diag(&self) -> Diag<EL> {
         match self {
             Self::AtLeast(got, loc) => Diag {
                 theme:  Theme::PLAIN,
@@ -114,9 +112,18 @@ impl<const COUNT: usize, E: Diagnostic<EL> + Display, EL> Diagnostic<EL> for AtL
                 code:   None,
                 msg:    self.to_string(),
                 notes:  Vec::new(),
-                annots: vec![Annotation::error(loc).with_msg(format!("Got {got} element{}", if got == 1 { "" } else { "s" }))],
+                annots: vec![Annotation::error(loc).with_msg(format!("Got {got} element{}", if *got == 1 { "" } else { "s" }))],
             },
-            Self::Error(err) => err.into_diag(),
+            Self::Error(err) => err.as_diag(),
+        }
+    }
+}
+impl<const COUNT: usize, E: Located> Located for AtLeastError<COUNT, E> {
+    #[inline]
+    fn loc(&self) -> Loc {
+        match self {
+            Self::AtLeast(_, loc) => *loc,
+            Self::Error(err) => err.loc(),
         }
     }
 }

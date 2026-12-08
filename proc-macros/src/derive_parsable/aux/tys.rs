@@ -39,7 +39,7 @@ impl<'a, F: Skippable> ToTokens for RecursiveOrGenerator<'a, F> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self {
             Self::Recursive(false) => tokens.extend(quote! { ::std::boxed::Box<dyn ::std::fmt::Display> }),
-            Self::Recursive(true) => tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError }),
+            Self::Recursive(true) => tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError<::std::primitive::u8> }),
             Self::Generator(g) => g.to_tokens(tokens),
         }
     }

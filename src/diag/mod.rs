@@ -17,9 +17,12 @@ mod diag;
 mod layout4;
 mod themes;
 
-use std::convert::Infallible;
-
 // Use 'em
+use std::cell::{Ref, RefMut};
+use std::convert::Infallible;
+use std::rc::Rc;
+use std::sync::{Arc, MutexGuard, RwLockReadGuard, RwLockWriteGuard};
+
 pub use annots::{Annotation, Severity};
 #[cfg(feature = "proc-macros")]
 pub use ast_toolkit2_proc_macros::Diagnostic;
@@ -27,6 +30,28 @@ pub use diag::Diag;
 pub use layout4::{formatter, renderers};
 // pub use layout::{RenderedDiag, Renderer};
 pub use themes::Theme;
+
+
+/***** HELPER MACROS *****/
+macro_rules! diagnostic_ptr_impl {
+    (__impl) => {
+        #[inline(always)]
+        fn as_diag(&self) -> Diag<E> { <T as Diagnostic<E>>::as_diag(self) }
+    };
+    ('a, $ty:ty) => {
+        impl<'a, T: Diagnostic<E>, E> Diagnostic<E> for $ty {
+            diagnostic_ptr_impl!(__impl);
+        }
+    };
+    ($ty:ty) => {
+        impl<T: Diagnostic<E>, E> Diagnostic<E> for $ty {
+            diagnostic_ptr_impl!(__impl);
+        }
+    };
+}
+
+
+
 
 
 /***** SPECIFICATIONS *****/
@@ -43,20 +68,32 @@ pub trait Diagnostic<E> {
     /// The [`Diag`] is eventually what is being rendered to the user, with all its information and
     /// annotations.
     ///
-    /// You rarely have to call- or implement this function yourself (the latter is if you have
-    /// `proc-macros` enabled).
+    /// You rarely have to call- or implement this function yourself - use the
+    /// [`Diagnostic`](derive@Diagnostic)-macro instead.
     ///
     /// # Returns
     /// A fresh [`Diag`] that represents the diagnostic information of this type condensed down to
     /// something we can render.
-    fn into_diag(self) -> Diag<E>;
+    fn as_diag(&self) -> Diag<E>;
 }
+
+// Pointer-like impls
+diagnostic_ptr_impl!('a, &'a T);
+diagnostic_ptr_impl!('a, &'a mut T);
+diagnostic_ptr_impl!(Box<T>);
+diagnostic_ptr_impl!(Rc<T>);
+diagnostic_ptr_impl!(Arc<T>);
+diagnostic_ptr_impl!('a, Ref<'a, T>);
+diagnostic_ptr_impl!('a, RefMut<'a, T>);
+diagnostic_ptr_impl!('a, MutexGuard<'a, T>);
+diagnostic_ptr_impl!('a, RwLockReadGuard<'a, T>);
+diagnostic_ptr_impl!('a, RwLockWriteGuard<'a, T>);
 
 // Std impls
 impl<E> Diagnostic<E> for Infallible {
     #[inline(always)]
     #[track_caller]
-    fn into_diag(self) -> Diag<E> {
+    fn as_diag(&self) -> Diag<E> {
         #[cfg(debug_assertions)]
         panic!("You should never be able to call this!");
         // SAFETY: This is OK because `Infallible` is the never type and can never be constructed.

@@ -9,6 +9,8 @@ use std::error::Error;
 use std::fmt::{self, Display, Result as FResult};
 
 use super::Punctuated;
+use crate::diag::{Diag, Diagnostic};
+use crate::loc::{Loc, Located};
 use crate::nibble::error::NibbleError;
 use crate::nibble::parsers::atleast::Collection;
 use crate::nibble::{Parsable, Slice};
@@ -54,13 +56,21 @@ impl<V: Error, P: Error> Error for PunctError<V, P> {
         }
     }
 }
-#[cfg(feature = "diag")]
-impl<V: crate::diag::Diagnostic<E>, P: crate::diag::Diagnostic<E>, E> crate::diag::Diagnostic<E> for PunctError<V, P> {
+impl<V: Located, P: Located> Located for PunctError<V, P> {
     #[inline]
-    fn into_diag(self) -> crate::diag::Diag<E> {
+    fn loc(&self) -> Loc {
         match self {
-            Self::Value(v) => v.into_diag(),
-            Self::Punct(p) => p.into_diag(),
+            Self::Value(v) => v.loc(),
+            Self::Punct(p) => p.loc(),
+        }
+    }
+}
+impl<V: Diagnostic<E>, P: Diagnostic<E>, E> Diagnostic<E> for PunctError<V, P> {
+    #[inline]
+    fn as_diag(&self) -> Diag<E> {
+        match self {
+            Self::Value(v) => v.as_diag(),
+            Self::Punct(p) => p.as_diag(),
         }
     }
 }

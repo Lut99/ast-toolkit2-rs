@@ -2,14 +2,14 @@
 //    by Lut99
 //
 //  Description:
-//!   An improved version of `Parsable` generation for sequences that does not
+//!   An improved version of `Parser` generation for sequences that does not
 //!   need auxillary types.
 //
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, quote};
 use syn::punctuated::Punctuated;
-use syn::{Ident, LitStr, Token};
+use syn::{Expr, Ident, Token};
 
 use super::attrs::StructAttribute;
 use super::aux::{ExtraPath, FieldInfo, StructTy, tys};
@@ -17,7 +17,7 @@ use super::aux::{ExtraPath, FieldInfo, StructTy, tys};
 
 /***** HELPERS *****/
 enum ExpectsStringOrFormatter<'f> {
-    Expects(&'f LitStr),
+    Expects(&'f Expr),
     Formatter(tys::SeqFmt<'f>),
 }
 
@@ -158,7 +158,7 @@ pub struct SeqImpl<'f> {
     /// Whether the main type does auxillary type erasure or not.
     recursive: bool,
     /// Any overriding expects-strings.
-    expects:   Option<&'f LitStr>,
+    expects:   Option<&'f Expr>,
     /// The type of the struct.
     struct_ty: StructTy,
     /// The fields to build the derivation around.

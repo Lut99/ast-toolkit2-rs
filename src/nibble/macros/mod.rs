@@ -9,7 +9,7 @@
 // Modules
 mod convert_error;
 mod cut_error;
-mod dyn_error;
+pub mod dyn_error;
 pub mod parse;
 pub mod seqs;
 mod try_as_error;
