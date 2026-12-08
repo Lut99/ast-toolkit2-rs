@@ -7,10 +7,7 @@
 
 use std::fmt::{Debug, Formatter, Result as FResult};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::ops::{Deref, RangeFrom};
-use std::sync::LazyLock;
-
-use regex::bytes::Regex;
+use std::ops::RangeFrom;
 
 use super::{NibbleError, Parsable};
 use crate::loc::{Length, Loc, Located};
@@ -298,6 +295,22 @@ impl<'a, T> Slice<'a, T> {
         }
     }
 
+    /// Pops the head of the Slice according to the given [`Regex`].
+    ///
+    /// # Arguments
+    /// - `should_pop`: A [closure](FnMut) matching anything to pop off the head.
+    ///
+    /// # Returns
+    /// A new Slice advanced after anything matching `should_pop` at the head.
+    pub fn pop_head(&self, mut should_pop: impl FnMut(&T) -> bool) -> Self {
+        for (i, b) in self.slice[self.offset..].iter().enumerate() {
+            if !should_pop(b) {
+                return Self { slice: self.slice, offset: self.offset + i, id: self.id };
+            }
+        }
+        Self { slice: self.slice, offset: self.slice.len(), id: self.id }
+    }
+
     /// Parses a full type from the head off the slice, returning the remainder.
     ///
     /// This function conveniently reverses the order on calling [`Parser::parse()`].
@@ -308,38 +321,57 @@ impl<'a, T> Slice<'a, T> {
     pub fn parse<T2: Parsable<T>>(self) -> Result<(T2, Self), NibbleError<T2::Formatter, T2::Error>> { T2::parse(self) }
 }
 impl<'a> Slice<'a, u8> {
-    /// Pops the head of the Slice according to the given [`Regex`].
-    ///
-    /// # Arguments
-    /// - `regex`: A [`Regex`] matching anything to pop off the head.
-    ///
-    /// # Returns
-    /// A new Slice advanced after anything matching `regex` at the head.
-    pub fn pop_regex(&self, regex: &Regex) -> Self {
-        let slice = self.as_slice();
-        if let Some(m) = regex.find(slice) { self.slice(m.len()..) } else { *self }
-    }
-
     /// Pops any remaining whitespace off the Slice.
     ///
-    /// What counts as whitespace is defined by [`regex`]'s `\s`-identifier (or, if `regex-unicode`
-    /// is not given, `[[:space:]]`). If you disagree, see [`Slice::pop_regex()`] instead.
+    /// What counts as whitespace is defined by []
     ///
     /// # Returns
     /// A new Slice with the whitespace popped.
-    pub fn pop_whitespace(&self) -> Self {
-        static REGEX: LazyLock<Regex> = LazyLock::new(|| {
-            #[cfg(feature = "regex-unicode")]
-            {
-                Regex::new(r"^\s+").unwrap()
+    pub fn pop_whitespace(self) -> Self {
+        let mut i: usize = self.offset;
+        while i < self.slice.len() {
+            // If the byte is in ASCII range, then check if it counts as ASCII whitespace
+            if self.slice[i].is_ascii() {
+                if !self.slice[i].is_ascii_whitespace() {
+                    return Self { slice: self.slice, offset: i, id: self.id };
+                }
+                i += 1;
+                continue;
             }
-            #[cfg(not(feature = "regex-unicode"))]
-            {
-                Regex::new(r"^[[:space:]]+").unwrap()
-            }
-        });
 
-        self.pop_regex(&REGEX)
+            // If not, then try it as a UTF-8 character instead
+            let end = (i + 4).min(self.slice.len());
+            let s = &self.slice[i..end];
+            match std::str::from_utf8(s) {
+                // The whole string is valid codepoint(s), so let's check them all
+                Ok(s) => {
+                    for (j, c) in s.char_indices() {
+                        if !c.is_whitespace() {
+                            return Self { slice: self.slice, offset: i + j, id: self.id };
+                        }
+                    }
+                    i += s.len();
+                },
+                // Only (part of) the string if valid UTF-8. Check as far as we got.
+                Err(err) => {
+                    let valid: usize = err.valid_up_to();
+                    if valid > 0 {
+                        // SAFETY: We were just promised that anything up to `valid` is a valid
+                        // UTF-8 string.
+                        let s = unsafe { std::str::from_utf8_unchecked(&s[..valid]) };
+                        for (j, c) in s.char_indices() {
+                            if !c.is_whitespace() {
+                                return Self { slice: self.slice, offset: i + j, id: self.id };
+                            }
+                        }
+                    }
+                    i += valid;
+                },
+            }
+        }
+
+        // The whole input was whitespace, lmao
+        Self { slice: self.slice, offset: self.slice.len(), id: self.id }
     }
 }
 
@@ -371,11 +403,20 @@ impl<'a, T> Slice<'a, T> {
     #[inline]
     pub fn as_slice(&self) -> &'a [T] { &self.slice[self.offset..] }
 }
-impl<'a, T> Deref for Slice<'a, T> {
-    type Target = [T];
 
-    #[inline]
-    fn deref(&self) -> &Self::Target { &self.slice[self.offset..] }
+// Props
+impl<'a, T> Slice<'a, T> {
+    /// Returns the source ID behind this slice.
+    #[inline(always)]
+    pub const fn source_id(&self) -> u64 { self.id }
+
+    /// Returns the (remaining) length of the slice.
+    #[inline(always)]
+    pub const fn len(&self) -> usize { self.slice.len().saturating_sub(self.offset) }
+
+    /// Checks whether there is any input left in the slice.
+    #[inline(always)]
+    pub const fn is_empty(&self) -> bool { self.len() == 0 }
 }
 
 // Conversion
@@ -410,4 +451,28 @@ impl<'a> TryFrom<Slice<'a, u8>> for &'a str {
 
     #[inline]
     fn try_from(value: Slice<'a, u8>) -> Result<Self, Self::Error> { std::str::from_utf8(value.as_slice()) }
+}
+
+
+
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_slice_pop_whitespace() {
+        let input1 = Slice::with_raw_id(0, b"a");
+        let input2 = Slice::with_raw_id(0, b" b");
+        let input3 = Slice::with_raw_id(0, b"    .");
+        let input4 = Slice::with_raw_id(0, b"\t\n\r\n #");
+        let input5 = Slice::with_raw_id(0, " \u{A0} /".as_bytes());
+
+        assert_eq!(input1.pop_whitespace(), input1);
+        assert_eq!(input2.pop_whitespace(), input2.slice(1..));
+        assert_eq!(input3.pop_whitespace(), input3.slice(4..));
+        assert_eq!(input4.pop_whitespace(), input4.slice(5..));
+        assert_eq!(input5.pop_whitespace(), input5.slice(4..));
+    }
 }

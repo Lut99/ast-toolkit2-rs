@@ -16,7 +16,6 @@
 //
 
 // Modules
-pub mod convert;
 pub mod error;
 #[cfg(feature = "proc-macros")]
 pub mod macros;
@@ -29,7 +28,6 @@ use std::fmt::{Debug, Display};
 
 #[cfg(feature = "proc-macros")]
 pub use ast_toolkit2_proc_macros::Parsable;
-pub use convert::Convert;
 pub use error::NibbleError;
 pub use slice::Slice;
 

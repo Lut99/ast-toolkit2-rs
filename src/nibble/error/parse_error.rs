@@ -1,8 +1,8 @@
-//  CONVERT ERROR.rs
+//  PARSE ERROR.rs
 //    by Lut99
 //
 //  Description:
-//!   Defines an error for literal conversion.
+//!   Provides the [`ParseError`].
 //
 
 use std::error::Error;
@@ -13,30 +13,35 @@ use crate::loc::{Loc, Located};
 
 
 /***** LIBRARY *****/
+/// Wraps any [`Error`] to make it usable as a [`Parsable`](super::super::Parsable) error.
 #[derive(Debug, Eq, PartialEq)]
-pub struct ConvertError<E>(pub E, pub Loc);
-impl<E: Display> Display for ConvertError<E> {
+pub struct ParseError<E>(pub E, pub Loc);
+
+// Std error
+impl<E: Display> Display for ParseError<E> {
     #[inline(always)]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult { Display::fmt(&self.0, f) }
 }
-impl<E: Error> Error for ConvertError<E> {
+impl<E: Error> Error for ParseError<E> {
     #[inline(always)]
     fn source(&self) -> Option<&(dyn Error + 'static)> { Error::source(&self.0) }
 }
-impl<E: Display, EL> Diagnostic<EL> for ConvertError<E> {
+
+// Nibble error
+impl<E> Located for ParseError<E> {
+    #[inline(always)]
+    fn loc(&self) -> Loc { self.1 }
+}
+impl<E: Display, D> Diagnostic<D> for ParseError<E> {
     #[inline]
-    fn as_diag(&self) -> Diag<EL> {
+    fn as_diag(&self) -> Diag<D> {
         Diag {
             theme:  Theme::PLAIN,
             sev:    Severity::Error,
             code:   None,
-            msg:    self.0.to_string(),
+            msg:    self.to_string(),
             notes:  Vec::new(),
             annots: vec![Annotation::error(self.1)],
         }
     }
-}
-impl<E> Located for ConvertError<E> {
-    #[inline(always)]
-    fn loc(&self) -> Loc { self.1 }
 }

@@ -12,7 +12,6 @@ use syn::{Error, Ident};
 use super::as_ty::AsTyImpl;
 use super::attrs::StructAttribute;
 use super::aux::{FieldInfo, StructTy};
-use super::lit2::LitImpl;
 use super::seq2::SeqImpl;
 use super::term2::TermImpl;
 
@@ -25,7 +24,6 @@ impl<'a, 'f> ToTokens for FmtTyImpl<'a, 'f> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self.0 {
             StructImpl::Term(t) => t.fmt_ty().to_tokens(tokens),
-            StructImpl::Lit(l) => l.fmt_ty().to_tokens(tokens),
             StructImpl::AsTy(at) => at.fmt_ty().to_tokens(tokens),
             StructImpl::Seq(s) => s.fmt_ty().to_tokens(tokens),
         }
@@ -39,7 +37,6 @@ impl<'a, 'f> ToTokens for ErrTyImpl<'a, 'f> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self.0 {
             StructImpl::Term(t) => t.err_ty().to_tokens(tokens),
-            StructImpl::Lit(l) => l.err_ty().to_tokens(tokens),
             StructImpl::AsTy(at) => at.err_ty().to_tokens(tokens),
             StructImpl::Seq(s) => s.err_ty().to_tokens(tokens),
         }
@@ -55,7 +52,6 @@ impl<'a, 'f> ToTokens for ExpectsImpl<'a, 'f> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self.0 {
             StructImpl::Term(t) => t.expects_impl().to_tokens(tokens),
-            StructImpl::Lit(l) => l.expects_impl().to_tokens(tokens),
             StructImpl::AsTy(at) => at.expects_impl().to_tokens(tokens),
             StructImpl::Seq(s) => s.expects_impl().to_tokens(tokens),
         }
@@ -69,7 +65,6 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self.1 {
             StructImpl::Term(t) => t.parse_impl(self.0).to_tokens(tokens),
-            StructImpl::Lit(l) => l.parse_impl(self.0).to_tokens(tokens),
             StructImpl::AsTy(at) => at.parse_impl().to_tokens(tokens),
             StructImpl::Seq(s) => s.parse_impl(self.0).to_tokens(tokens),
         }
@@ -84,7 +79,6 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
 /// Helper struct for generating any struct parser.
 pub enum StructImpl<'f> {
     Term(TermImpl<'f>),
-    Lit(LitImpl<'f>),
     AsTy(AsTyImpl<'f>),
     Seq(SeqImpl<'f>),
 }
@@ -103,8 +97,6 @@ impl<'f> StructImpl<'f> {
     pub fn new<A: StructAttribute>(recursive: bool, attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Self, Error> {
         if let Some(term) = TermImpl::new(attrs, struct_ty, fields)? {
             Ok(Self::Term(term))
-        } else if let Some(lit) = LitImpl::new(attrs, struct_ty, fields)? {
-            Ok(Self::Lit(lit))
         } else if let Some(as_ty) = AsTyImpl::new(recursive, attrs) {
             Ok(Self::AsTy(as_ty))
         } else if let Some(seq) = SeqImpl::new(recursive, attrs, struct_ty, fields) {
