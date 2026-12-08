@@ -8,8 +8,8 @@
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
 use ast_toolkit2::nibble::error::{Needed, ParseError};
-use ast_toolkit2::nibble::macros::CutError;
 use ast_toolkit2::nibble::macros::seqs::*;
+use ast_toolkit2::nibble::macros::{CutError, TermFormatter};
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
 
@@ -110,9 +110,10 @@ impl Parsable<u8> for LitInt {
 struct Punct<T>(T, Dot);
 
 
+const FN: &'static str = "fn";
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
-#[parse(term = "fn", sep = |&b: &u8| b.is_ascii_alphabetic(), whitespace = Whitespace)]
+#[parse(term = FN, sep = |&b: &u8| b.is_ascii_alphabetic(), whitespace = Whitespace)]
 struct Fn(TestLoc);
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
@@ -379,11 +380,11 @@ fn test_struct_parsable_kw_term() {
     let input7 = Slice::with_raw_id(0, b"");
     assert_eq!(Fn::parse(input1), Ok((Fn(TestLoc::from(Loc::encapsulate_range(0, 0..2))), input1.slice(2..))));
     assert_eq!(Fn::parse(input2), Ok((Fn(TestLoc::from(Loc::encapsulate_range(0, 0..2))), input2.slice(2..))));
-    assert_eq!(Fn::parse(input3), Err(NibbleError::Unmatched("\"fn\"", Loc::encapsulate_range(0, 2..2))));
-    assert_eq!(Fn::parse(input4), Err(NibbleError::Unmatched("\"fn\"", Loc::encapsulate_range(0, 1..2))));
-    assert_eq!(Fn::parse(input5), Err(NibbleError::Unmatched("\"fn\"", Loc::encapsulate_range(0, ..1))));
-    assert_eq!(Fn::parse(input6), Err(NibbleError::NotEnough("\"fn\"", Needed::Bounded(1, 1), Loc::encapsulate_range(0, 1..1))));
-    assert_eq!(Fn::parse(input7), Err(NibbleError::NotEnough("\"fn\"", Needed::Bounded(2, 2), Loc::encapsulate_range(0, ()))));
+    assert_eq!(Fn::parse(input3), Err(NibbleError::Unmatched(TermFormatter("fn"), Loc::encapsulate_range(0, 2..2))));
+    assert_eq!(Fn::parse(input4), Err(NibbleError::Unmatched(TermFormatter("fn"), Loc::encapsulate_range(0, 1..2))));
+    assert_eq!(Fn::parse(input5), Err(NibbleError::Unmatched(TermFormatter("fn"), Loc::encapsulate_range(0, ..1))));
+    assert_eq!(Fn::parse(input6), Err(NibbleError::NotEnough(TermFormatter("fn"), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 1..1))));
+    assert_eq!(Fn::parse(input7), Err(NibbleError::NotEnough(TermFormatter("fn"), Needed::Bounded(2, 2), Loc::encapsulate_range(0, ()))));
 }
 
 #[test]

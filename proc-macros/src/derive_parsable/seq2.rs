@@ -177,7 +177,7 @@ impl<'f> SeqImpl<'f> {
     #[inline]
     pub fn new<A: StructAttribute>(recursive: bool, attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Option<Self> {
         // Consider if this is a struct
-        if A::has_lit(attrs).is_none() && A::has_term(attrs).is_none() && A::has_as(attrs).is_none() && A::has_try_as(attrs).is_none() {
+        if A::has_term(attrs).is_none() && A::has_as(attrs).is_none() && A::has_try_as(attrs).is_none() {
             let expects = A::has_expects(attrs);
             Some(Self { recursive, expects, struct_ty, fields })
         } else {

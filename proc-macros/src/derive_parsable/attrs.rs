@@ -10,7 +10,7 @@ use syn::ext::IdentExt as _;
 use syn::parse::{Parse, ParseStream, Parser as _};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned as _;
-use syn::{Error, Expr, Ident, LitStr, Meta, Token, Type};
+use syn::{Error, Expr, Ident, Meta, Token, Type};
 
 
 /***** INTERFACE *****/
@@ -30,9 +30,8 @@ pub trait Attribute: Parse {
 pub trait StructAttribute: Attribute {
     fn has_as(attrs: &[Self]) -> Option<&Type>;
     fn has_expects(attrs: &[Self]) -> Option<&Expr>;
-    fn has_lit(attrs: &[Self]) -> Option<&LitStr>;
     fn has_sep_check(attrs: &[Self]) -> Option<&Expr>;
-    fn has_term(attrs: &[Self]) -> Option<&LitStr>;
+    fn has_term(attrs: &[Self]) -> Option<&Expr>;
     fn has_try_as(attrs: &[Self]) -> Option<&Type>;
     fn has_whitespace(attrs: &[Self]) -> Option<&Option<Type>>;
 }
@@ -86,13 +85,13 @@ pub enum OuterAttr {
     /// Represents a custom expects string.
     Expects { what: Expr },
     /// Represents that the struct is a literal.
-    Lit { regex: LitStr },
+    Lit { regex: Expr },
     /// Asserts that this type recursese and we want to employ type erasure here.
     Recursive { what: Expr },
     /// Represents that we check that a token is not continued by...
     SepCheck { closure: Expr },
     /// Represents that the struct is a terminal.
-    Term { tag: LitStr },
+    Term { tag: Expr },
     /// Parses another type, then uses try_from to turn A into B.
     TryAs { other: Type },
     /// Adds additional parsers accepting any whitespace.
@@ -101,6 +100,13 @@ pub enum OuterAttr {
 
 // Checking
 impl OuterAttr {
+    #[inline]
+    fn has_lit(attrs: &[Self]) -> Option<&Expr> {
+        attrs.iter().find_map(|a| match a {
+            Self::Lit { regex } => Some(regex),
+            _ => None,
+        })
+    }
     #[inline]
     pub fn has_recursive(attrs: &[Self]) -> bool { attrs.iter().any(|a| matches!(a, Self::Recursive { .. })) }
 }
@@ -121,13 +127,6 @@ impl StructAttribute for OuterAttr {
         })
     }
     #[inline]
-    fn has_lit(attrs: &[Self]) -> Option<&LitStr> {
-        attrs.iter().find_map(|a| match a {
-            Self::Lit { regex } => Some(regex),
-            _ => None,
-        })
-    }
-    #[inline]
     fn has_sep_check(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
             Self::SepCheck { closure } => Some(closure),
@@ -135,7 +134,7 @@ impl StructAttribute for OuterAttr {
         })
     }
     #[inline]
-    fn has_term(attrs: &[Self]) -> Option<&LitStr> {
+    fn has_term(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
             Self::Term { tag } => Some(tag),
             _ => None,
@@ -237,19 +236,26 @@ pub enum VariantAttr {
     /// Represents a custom expects string.
     Expects { what: Expr },
     /// Represents that the struct is a literal.
-    Lit { regex: LitStr },
+    Lit { regex: Expr },
     /// Represents that we check that a token is not continued by...
     SepCheck { closure: Expr },
     /// It's to skip.
     Skip,
     /// Represents that the struct is a terminal.
-    Term { tag: LitStr },
+    Term { tag: Expr },
     /// Adds additional parsers accepting any whitespace.
     Whitespace { as_ty: Option<Type> },
 }
 
 // Checking
 impl VariantAttr {
+    #[inline]
+    fn has_lit(attrs: &[Self]) -> Option<&Expr> {
+        attrs.iter().find_map(|a| match a {
+            Self::Lit { regex } => Some(regex),
+            _ => None,
+        })
+    }
     #[inline]
     pub fn has_skip(attrs: &[Self]) -> bool { attrs.iter().any(|a| matches!(a, Self::Skip)) }
 }
@@ -264,13 +270,6 @@ impl StructAttribute for VariantAttr {
         })
     }
     #[inline]
-    fn has_lit(attrs: &[Self]) -> Option<&LitStr> {
-        attrs.iter().find_map(|a| match a {
-            Self::Lit { regex } => Some(regex),
-            _ => None,
-        })
-    }
-    #[inline]
     fn has_sep_check(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
             Self::SepCheck { closure } => Some(closure),
@@ -278,7 +277,7 @@ impl StructAttribute for VariantAttr {
         })
     }
     #[inline]
-    fn has_term(attrs: &[Self]) -> Option<&LitStr> {
+    fn has_term(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
             Self::Term { tag } => Some(tag),
             _ => None,

@@ -6,8 +6,6 @@
 //!   parsers.
 //
 
-use std::borrow::Cow;
-
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::{Error, Expr, ExprLit, Ident, Lit, LitStr};
@@ -16,12 +14,31 @@ use super::attrs::StructAttribute;
 use super::aux::{ExtraPath, FieldInfo, StructTy};
 
 
+/***** HELPER FUNCTIONS *****/
+/// Gets an expression as a string literal, if it is.
+#[inline]
+fn as_lit_str(expr: &Expr) -> Option<&LitStr> {
+    match expr {
+        Expr::Lit(ExprLit { lit: Lit::Str(s), attrs: _ }) => Some(s),
+        _ => None,
+    }
+}
+
+
+
+
+
 /***** SUBDIVISIONS *****/
 /// Generates the formatter type for [`TermImpl`].
-pub struct FmtTyImpl;
-impl ToTokens for FmtTyImpl {
+pub struct FmtTyImpl<'a>(&'a Expr);
+impl<'a> ToTokens for FmtTyImpl<'a> {
     #[inline]
-    fn to_tokens(&self, tokens: &mut TokenStream2) { tokens.extend(quote! { &'static ::std::primitive::str }); }
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        match as_lit_str(self.0) {
+            Some(_) => tokens.extend(quote! { &'static ::std::primitive::str }),
+            None => tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TermFormatter }),
+        }
+    }
 }
 
 /// Generates the error type for [`TermImpl`].
@@ -37,7 +54,13 @@ impl ToTokens for ErrTyImpl {
 pub struct ExpectsImpl<'a>(&'a Expr);
 impl<'a> ToTokens for ExpectsImpl<'a> {
     #[inline(always)]
-    fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.to_tokens(tokens) }
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        let expr = self.0;
+        match as_lit_str(expr) {
+            Some(lit) => LitStr::new(&format!("{:?}", lit.value()), lit.span()).to_tokens(tokens),
+            None => tokens.extend(quote! { ::ast_toolkit2::nibble::macros::TermFormatter(#expr) }),
+        }
+    }
 }
 
 /// Generates the parser implementation for [`TermImpl`].
@@ -45,7 +68,7 @@ pub struct ParseImpl<'a, 'b, 'f>(Option<&'a Ident>, &'b TermImpl<'f>);
 impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
-        let expects = &self.1.expects;
+        let expects = &self.1.expects_impl();
         let term = &self.1.term;
         if let Some(closure) = &self.1.sepcheck {
             // Write the parse step
@@ -80,8 +103,8 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
 /***** LIBRARY *****/
 /// Helper struct for generating terminal parsers.
 pub struct TermImpl<'f> {
-    expects: Cow<'f, Expr>,
-    term: &'f LitStr,
+    expects: &'f Expr,
+    term: &'f Expr,
     sepcheck: Option<&'f Expr>,
     only_field: Option<&'f Ident>,
 }
@@ -97,9 +120,7 @@ impl<'f> TermImpl<'f> {
     #[inline]
     pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Option<Self>, Error> {
         if let Some(term) = A::has_term(attrs) {
-            let expects = A::has_expects(attrs).map(Cow::Borrowed).unwrap_or_else(|| {
-                Cow::Owned(Expr::Lit(ExprLit { attrs: Vec::new(), lit: Lit::Str(LitStr::new(&format!("{:?}", term.value()), term.span())) }))
-            });
+            let expects = A::has_expects(attrs).unwrap_or(term);
             let sepcheck = A::has_sep_check(attrs);
             let only_field = if fields.len() == 1 {
                 if matches!(struct_ty, StructTy::Named) { Some(&fields.iter().next().unwrap().name) } else { None }
@@ -117,7 +138,7 @@ impl<'f> TermImpl<'f> {
 impl<'f> TermImpl<'f> {
     /// Generates the type of the formatter for this TermImpl.
     #[inline(always)]
-    pub const fn fmt_ty(&self) -> FmtTyImpl { FmtTyImpl }
+    pub const fn fmt_ty(&self) -> FmtTyImpl<'_> { FmtTyImpl(self.expects) }
 
     /// The type of the error for this implementation.
     #[inline(always)]
@@ -128,7 +149,7 @@ impl<'f> TermImpl<'f> {
 impl<'f> TermImpl<'f> {
     /// Generates the `expects()`-impl for this TermImpl.
     #[inline(always)]
-    pub fn expects_impl(&self) -> ExpectsImpl<'_> { ExpectsImpl(self.expects.as_ref()) }
+    pub const fn expects_impl(&self) -> ExpectsImpl<'_> { ExpectsImpl(self.expects) }
 
     /// Generates the `parse()`-impl for this TermImpl.
     #[inline(always)]

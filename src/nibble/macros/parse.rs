@@ -18,11 +18,11 @@ use crate::loc::Loc;
 ///
 /// This is an overload for punctuation, i.e., we don't do additional regex checks to see if the
 /// terminal stopped.
-pub fn parse_term_punct_impl<'s>(
-    expects: &'static str,
+pub fn parse_term_punct_impl<'s, F>(
+    expects: F,
     term: &'static str,
     input: Slice<'s, u8>,
-) -> Result<(Loc, Slice<'s, u8>), NibbleError<&'static str, Infallible>> {
+) -> Result<(Loc, Slice<'s, u8>), NibbleError<F, Infallible>> {
     // Read the head of the slice
     let term = term.as_bytes();
     let ((slice, loc), rem) = input.head_slice_loc(term.len());
@@ -52,14 +52,14 @@ pub fn parse_term_punct_impl<'s>(
 ///
 /// This is an overload for keywords, where we do an additional check that the identifier actually
 /// stopped parsing.
-pub fn parse_term_kw_impl<'s>(
-    expects: &'static str,
+pub fn parse_term_kw_impl<'s, F: Clone>(
+    expects: F,
     term: &'static str,
     sepcheck: impl FnOnce(&u8) -> bool,
     input: Slice<'s, u8>,
-) -> Result<(Loc, Slice<'s, u8>), NibbleError<&'static str, Infallible>> {
+) -> Result<(Loc, Slice<'s, u8>), NibbleError<F, Infallible>> {
     // Parse the token normally
-    let (loc, rem) = parse_term_punct_impl(expects, term, input)?;
+    let (loc, rem) = parse_term_punct_impl(expects.clone(), term, input)?;
 
     // Ensure the remainder does not continue with a token
     let (head, _) = rem.head_slice(1);
