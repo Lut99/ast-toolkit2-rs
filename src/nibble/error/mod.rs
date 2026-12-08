@@ -6,12 +6,14 @@
 //
 
 // Submodules
+mod parse_error;
 mod result_ext;
 
 // Imports
 use std::error::Error;
 use std::fmt::{Debug, Display, Formatter, Result as FResult};
 
+pub use parse_error::ParseError;
 pub use result_ext::ResultExt;
 
 use crate::diag::{Annotation, Diag, Diagnostic, Severity, Theme};

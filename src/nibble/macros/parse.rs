@@ -7,8 +7,6 @@
 
 use std::convert::Infallible;
 
-use regex::bytes::Regex;
-
 use super::super::Slice;
 use super::super::error::{Needed, NibbleError};
 use crate::loc::Loc;
@@ -57,7 +55,7 @@ pub fn parse_term_punct_impl<'s>(
 pub fn parse_term_kw_impl<'s>(
     expects: &'static str,
     term: &'static str,
-    sepcheck: &'static Regex,
+    sepcheck: impl FnOnce(&u8) -> bool,
     input: Slice<'s, u8>,
 ) -> Result<(Loc, Slice<'s, u8>), NibbleError<&'static str, Infallible>> {
     // Parse the token normally
@@ -65,7 +63,9 @@ pub fn parse_term_kw_impl<'s>(
 
     // Ensure the remainder does not continue with a token
     let (head, _) = rem.head_slice(1);
-    if !head.is_empty() && sepcheck.is_match(head) {
+    if let [head] = head
+        && sepcheck(head)
+    {
         return Err(NibbleError::Unmatched(expects, loc.slice((term.as_bytes().len()..).into())));
     }
 
@@ -75,40 +75,11 @@ pub fn parse_term_kw_impl<'s>(
 
 
 
-/// Parses the head of the given `input` slice as if we're parsing a literal with the given regex
-/// `regex`.
-#[track_caller]
-pub fn parse_lit_impl<'s>(
-    expects: &'static str,
-    regex: &'static Regex,
-    input: Slice<'s, u8>,
-) -> Result<((&'s [u8], Loc), Slice<'s, u8>), NibbleError<&'static str, Infallible>> {
-    // Get the entire input as slice and match the regex on that
-    let ((slice, loc), _) = input.head_slice_loc(input.len());
-    if slice.is_empty() {
-        return Err(NibbleError::NotEnough(expects, Needed::AtLeast(1), loc));
-    }
-
-    // Match the regex
-    let Some(m) = regex.find(slice) else { return Err(NibbleError::Unmatched(expects, loc.slice((0..0).into()))) };
-    #[cfg(debug_assertions)]
-    if m.start() != 0 {
-        panic!("Cannot match on the non-start of the input")
-    }
-
-    // Build the output using that match
-    Ok(((&slice[..m.end()], loc.slice((..m.end()).into())), input.slice(m.end()..)))
-}
-
-
-
 
 
 /***** TESTS *****/
 #[cfg(test)]
 mod tests {
-    use std::sync::LazyLock;
-
     use super::*;
 
     #[test]
@@ -131,7 +102,7 @@ mod tests {
 
     #[test]
     fn test_parse_term_impl_keyword() {
-        static END_OF_IDENT_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-zA-Z]").unwrap());
+        let end_of_ident = |&b: &u8| b.is_ascii_alphabetic();
 
         let input1 = Slice::with_raw_id(0, b"foo");
         let input2 = Slice::with_raw_id(0, b"foofoo");
@@ -140,58 +111,26 @@ mod tests {
         let input5 = Slice::with_raw_id(0, b"f");
         let input6 = Slice::with_raw_id(0, b"");
 
-        assert_eq!(parse_term_kw_impl("\"foo\"", "foo", &END_OF_IDENT_REGEX, input1), Ok((Loc::encapsulate_range(0, ..3), input1.slice(3..))));
+        assert_eq!(parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input1), Ok((Loc::encapsulate_range(0, ..3), input1.slice(3..))));
         assert_eq!(
-            parse_term_kw_impl("\"foo\"", "foo", &END_OF_IDENT_REGEX, input2),
+            parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input2),
             Err(NibbleError::Unmatched("\"foo\"", Loc::encapsulate_range(0, 3..3)))
         );
         assert_eq!(
-            parse_term_kw_impl("\"foo\"", "foo", &END_OF_IDENT_REGEX, input3),
+            parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input3),
             Err(NibbleError::Unmatched("\"foo\"", Loc::encapsulate_range(0, ..3)))
         );
         assert_eq!(
-            parse_term_kw_impl("\"foo\"", "foo", &END_OF_IDENT_REGEX, input4),
+            parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input4),
             Err(NibbleError::Unmatched("\"foo\"", Loc::encapsulate_range(0, 2..3)))
         );
         assert_eq!(
-            parse_term_kw_impl("\"foo\"", "foo", &END_OF_IDENT_REGEX, input5),
+            parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input5),
             Err(NibbleError::NotEnough("\"foo\"", Needed::Bounded(2, 2), Loc::encapsulate_range(0, 1..1)))
         );
         assert_eq!(
-            parse_term_kw_impl("\"foo\"", "foo", &END_OF_IDENT_REGEX, input6),
+            parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input6),
             Err(NibbleError::NotEnough("\"foo\"", Needed::Bounded(3, 3), Loc::encapsulate_range(0, ())))
-        );
-    }
-
-    #[test]
-    fn test_parse_lit_impl() {
-        static NO_REGEX: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[0-9]+").unwrap());
-
-        let input1 = Slice::with_raw_id(0, b"42");
-        let input2 = Slice::with_raw_id(0, b"4a2");
-        let input3 = Slice::with_raw_id(0, b"a42");
-        let input4 = Slice::with_raw_id(0, b" 42");
-        let input5 = Slice::with_raw_id(0, b"");
-
-        assert_eq!(
-            parse_lit_impl("something matching the regex \"^[0-9]+\"", &NO_REGEX, input1),
-            Ok(((b"42".as_slice(), Loc::encapsulate_range(0, ..2)), input1.slice(2..)))
-        );
-        assert_eq!(
-            parse_lit_impl("something matching the regex \"^[0-9]+\"", &NO_REGEX, input2),
-            Ok(((b"4".as_slice(), Loc::encapsulate_range(0, ..1)), input2.slice(1..)))
-        );
-        assert_eq!(
-            parse_lit_impl("something matching the regex \"^[0-9]+\"", &NO_REGEX, input3),
-            Err(NibbleError::Unmatched("something matching the regex \"^[0-9]+\"", Loc::encapsulate_range(0, 0..0)))
-        );
-        assert_eq!(
-            parse_lit_impl("something matching the regex \"^[0-9]+\"", &NO_REGEX, input4),
-            Err(NibbleError::Unmatched("something matching the regex \"^[0-9]+\"", Loc::encapsulate_range(0, 0..0)))
-        );
-        assert_eq!(
-            parse_lit_impl("something matching the regex \"^[0-9]+\"", &NO_REGEX, input5),
-            Err(NibbleError::NotEnough("something matching the regex \"^[0-9]+\"", Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
         );
     }
 }

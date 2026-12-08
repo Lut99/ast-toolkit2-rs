@@ -31,10 +31,10 @@ pub trait StructAttribute: Attribute {
     fn has_as(attrs: &[Self]) -> Option<&Type>;
     fn has_expects(attrs: &[Self]) -> Option<&Expr>;
     fn has_lit(attrs: &[Self]) -> Option<&LitStr>;
-    fn has_sep_check(attrs: &[Self]) -> Option<&LitStr>;
+    fn has_sep_check(attrs: &[Self]) -> Option<&Expr>;
     fn has_term(attrs: &[Self]) -> Option<&LitStr>;
     fn has_try_as(attrs: &[Self]) -> Option<&Type>;
-    fn has_whitespace(attrs: &[Self]) -> Option<&Option<LitStr>>;
+    fn has_whitespace(attrs: &[Self]) -> Option<&Option<Type>>;
 }
 
 
@@ -90,13 +90,13 @@ pub enum OuterAttr {
     /// Asserts that this type recursese and we want to employ type erasure here.
     Recursive { what: Expr },
     /// Represents that we check that a token is not continued by...
-    SepCheck { regex: LitStr },
+    SepCheck { closure: Expr },
     /// Represents that the struct is a terminal.
     Term { tag: LitStr },
     /// Parses another type, then uses try_from to turn A into B.
     TryAs { other: Type },
     /// Adds additional parsers accepting any whitespace.
-    Whitespace { regex: Option<LitStr> },
+    Whitespace { as_ty: Option<Type> },
 }
 
 // Checking
@@ -128,9 +128,9 @@ impl StructAttribute for OuterAttr {
         })
     }
     #[inline]
-    fn has_sep_check(attrs: &[Self]) -> Option<&LitStr> {
+    fn has_sep_check(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
-            Self::SepCheck { regex } => Some(regex),
+            Self::SepCheck { closure } => Some(closure),
             _ => None,
         })
     }
@@ -149,9 +149,9 @@ impl StructAttribute for OuterAttr {
         })
     }
     #[inline]
-    fn has_whitespace(attrs: &[Self]) -> Option<&Option<LitStr>> {
+    fn has_whitespace(attrs: &[Self]) -> Option<&Option<Type>> {
         attrs.iter().find_map(|a| match a {
-            Self::Whitespace { regex } => Some(regex),
+            Self::Whitespace { as_ty } => Some(as_ty),
             _ => None,
         })
     }
@@ -183,10 +183,8 @@ impl Attribute for OuterAttr {
         {
             return Err(Error::new(a.span(), "`as` and `try_as` are mutually exclusive"));
         }
-        if let Some(lit) = Self::has_lit(attrs)
-            && Self::has_term(attrs).is_some()
-        {
-            return Err(Error::new(lit.span(), "`lit` and `term` are mutually exclusive"));
+        if let Some(lit) = Self::has_lit(attrs) {
+            return Err(Error::new(lit.span(), "Automatically deriving literals is not supported. Please implement `Parsable` yourself."));
         }
         if let Some(lit) = Self::has_sep_check(attrs)
             && Self::has_term(attrs).is_none()
@@ -222,10 +220,10 @@ impl Parse for OuterAttr {
             Ok(Self::TryAs { other: input.parse()? })
         } else if ident == "sep" || ident == "sep_check" {
             input.parse::<Token![=]>()?;
-            Ok(Self::SepCheck { regex: input.parse()? })
+            Ok(Self::SepCheck { closure: input.parse()? })
         } else if ident == "whitespace" {
-            let regex = if input.parse::<Token![=]>().is_ok() { Some(input.parse()?) } else { None };
-            Ok(Self::Whitespace { regex })
+            let as_ty = if input.parse::<Token![=]>().is_ok() { Some(input.parse()?) } else { None };
+            Ok(Self::Whitespace { as_ty })
         } else {
             Err(Error::new(ident.span(), &format!("Unknown `parse` outer attribute {:?}", ident.to_string())))
         }
@@ -241,13 +239,13 @@ pub enum VariantAttr {
     /// Represents that the struct is a literal.
     Lit { regex: LitStr },
     /// Represents that we check that a token is not continued by...
-    SepCheck { regex: LitStr },
+    SepCheck { closure: Expr },
     /// It's to skip.
     Skip,
     /// Represents that the struct is a terminal.
     Term { tag: LitStr },
     /// Adds additional parsers accepting any whitespace.
-    Whitespace { regex: Option<LitStr> },
+    Whitespace { as_ty: Option<Type> },
 }
 
 // Checking
@@ -273,9 +271,9 @@ impl StructAttribute for VariantAttr {
         })
     }
     #[inline]
-    fn has_sep_check(attrs: &[Self]) -> Option<&LitStr> {
+    fn has_sep_check(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
-            Self::SepCheck { regex } => Some(regex),
+            Self::SepCheck { closure } => Some(closure),
             _ => None,
         })
     }
@@ -289,9 +287,9 @@ impl StructAttribute for VariantAttr {
     #[inline]
     fn has_try_as(_attrs: &[Self]) -> Option<&Type> { None }
     #[inline]
-    fn has_whitespace(attrs: &[Self]) -> Option<&Option<LitStr>> {
+    fn has_whitespace(attrs: &[Self]) -> Option<&Option<Type>> {
         attrs.iter().find_map(|a| match a {
-            Self::Whitespace { regex } => Some(regex),
+            Self::Whitespace { as_ty } => Some(as_ty),
             _ => None,
         })
     }
@@ -301,10 +299,8 @@ impl Attribute for VariantAttr {
 
     /// Check if the list of attributes makes sense.
     fn check_consistency(attrs: &[Self]) -> Result<(), Error> {
-        if let Some(lit) = Self::has_lit(attrs)
-            && Self::has_term(attrs).is_some()
-        {
-            return Err(Error::new(lit.span(), "`lit` and `term` are mutually exclusive"));
+        if let Some(lit) = Self::has_lit(attrs) {
+            return Err(Error::new(lit.span(), "Automatically deriving literals is not supported. Please implement `Parsable` yourself."));
         }
         if let Some(lit) = Self::has_sep_check(attrs)
             && Self::has_term(attrs).is_none()
@@ -331,12 +327,12 @@ impl Parse for VariantAttr {
             Ok(Self::Term { tag: input.parse()? })
         } else if ident == "sep" || ident == "sep_check" {
             input.parse::<Token![=]>()?;
-            Ok(Self::SepCheck { regex: input.parse()? })
+            Ok(Self::SepCheck { closure: input.parse()? })
         } else if ident == "skip" {
             Ok(Self::Skip)
         } else if ident == "whitespace" {
-            let regex = if input.parse::<Token![=]>().is_ok() { Some(input.parse()?) } else { None };
-            Ok(Self::Whitespace { regex })
+            let as_ty = if input.parse::<Token![=]>().is_ok() { Some(input.parse()?) } else { None };
+            Ok(Self::Whitespace { as_ty })
         } else {
             Err(Error::new(ident.span(), &format!("Unknown `parse` variant attribute {:?}", ident.to_string())))
         }

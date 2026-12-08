@@ -47,16 +47,10 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         let expects = &self.1.expects;
         let term = &self.1.term;
-        if let Some(sepcheck) = &self.1.sepcheck {
-            // Keyword match
-            // Write the regex first
-            tokens.extend(quote! {
-                static REGEX: ::std::sync::LazyLock<::ast_toolkit2::nibble::macros::Regex> = ::std::sync::LazyLock::new(|| ::std::result::Result::unwrap(::ast_toolkit2::nibble::macros::Regex::new(#sepcheck)));
-            });
-
+        if let Some(closure) = &self.1.sepcheck {
             // Write the parse step
             tokens.extend(quote! {
-                let (loc, rem) = ::ast_toolkit2::nibble::macros::parse::parse_term_kw_impl(#expects, #term, &REGEX, rem)?;
+                let (loc, rem) = ::ast_toolkit2::nibble::macros::parse::parse_term_kw_impl(#expects, #term, #closure, rem)?;
             });
         } else {
             // Write the parse step
@@ -88,7 +82,7 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
 pub struct TermImpl<'f> {
     expects: Cow<'f, Expr>,
     term: &'f LitStr,
-    sepcheck: Option<&'f LitStr>,
+    sepcheck: Option<&'f Expr>,
     only_field: Option<&'f Ident>,
 }
 

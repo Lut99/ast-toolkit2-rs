@@ -7,10 +7,9 @@
 
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
-use ast_toolkit2::nibble::convert::ParseIntError;
-use ast_toolkit2::nibble::error::Needed;
+use ast_toolkit2::nibble::error::{Needed, ParseError};
+use ast_toolkit2::nibble::macros::CutError;
 use ast_toolkit2::nibble::macros::seqs::*;
-use ast_toolkit2::nibble::macros::{ConvertError, CutError};
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
 
@@ -69,11 +68,40 @@ impl From<Dot> for Empty {
 
 
 
-#[derive(Debug, Eq, PartialEq, Parsable)]
-#[parse(lit = "^[0-9]+")]
+#[derive(Debug, Eq, PartialEq)]
 struct LitInt {
     value: u64,
     loc:   TestLoc,
+}
+impl Parsable<u8> for LitInt {
+    type Formatter = &'static str;
+    type Error = ParseError<std::num::ParseIntError>;
+
+    #[inline]
+    fn expects() -> Self::Formatter { "an unsigned integer" }
+
+    #[inline]
+    fn parse(input: Slice<u8>) -> Result<(Self, Slice<u8>), NibbleError<Self::Formatter, Self::Error>> {
+        // Scan the part of the input that is digits
+        let slice = input.as_slice();
+        let valid_up_to: usize =
+            slice.into_iter().enumerate().find_map(|(i, b)| if !b.is_ascii_digit() { Some(i) } else { None }).unwrap_or(slice.len());
+
+        // Check if we succeeded
+        if valid_up_to == 0 && input.is_empty() {
+            return Err(NibbleError::NotEnough(Self::expects(), Needed::AtLeast(1), input.error_loc()));
+        } else if valid_up_to == 0 {
+            return Err(NibbleError::Unmatched(Self::expects(), input.error_loc()));
+        }
+
+        // SAFETY: Everything up to `valid` is now a proper number -> which are proper ASCII digits
+        let s = unsafe { std::str::from_utf8_unchecked(&slice[..valid_up_to]) };
+        let ((_, loc), rem) = input.head_slice_loc(valid_up_to);
+        let value = u64::from_str_radix(s, 10).map_err(|err| ParseError(err, loc))?;
+
+        // Build Self
+        Ok((Self { value, loc: loc.into() }, rem))
+    }
 }
 
 
@@ -84,7 +112,7 @@ struct Punct<T>(T, Dot);
 
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
-#[parse(term = "fn", sep = "[A-Za-z0-9_]")]
+#[parse(term = "fn", sep = |&b: &u8| b.is_ascii_alphabetic(), whitespace = Whitespace)]
 struct Fn(TestLoc);
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
@@ -111,6 +139,23 @@ struct Recursive1(Dot, Option<Recursive2>);
 #[derive(Debug, Eq, PartialEq, Parsable)]
 #[parse(recursive = "howdy")]
 struct Recursive2(Box<Recursive1>);
+
+
+
+struct Whitespace;
+impl Parsable<u8> for Whitespace {
+    type Formatter = &'static str;
+    type Error = !;
+
+    #[inline(always)]
+    fn expects() -> Self::Formatter { "whitespace" }
+
+    #[inline(always)]
+    fn parse(input: Slice<u8>) -> Result<(Self, Slice<u8>), NibbleError<Self::Formatter, Self::Error>> {
+        // We just default to the default, but you get the idea
+        Ok((Self, input.pop_whitespace()))
+    }
+}
 
 
 
@@ -147,33 +192,20 @@ fn test_struct_parsable_seq() {
     );
     assert_eq!(
         LitIntDot::parse(input3),
-        Err(NibbleError::NotEnough(
-            SeqFormatter2("a literal matching the regex \"^[0-9]+\"", "\".\""),
-            Needed::Bounded(1, 1),
-            Loc::encapsulate_range(0, 2..2)
-        ))
+        Err(NibbleError::NotEnough(SeqFormatter2("an unsigned integer", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 2..2)))
     );
-    assert_eq!(
-        LitIntDot::parse(input4),
-        Err(NibbleError::Unmatched(SeqFormatter2("a literal matching the regex \"^[0-9]+\"", "\".\""), Loc::encapsulate_range(0, ())))
-    );
+    assert_eq!(LitIntDot::parse(input4), Err(NibbleError::Unmatched(SeqFormatter2("an unsigned integer", "\".\""), Loc::encapsulate_range(0, ()))));
     assert_eq!(
         LitIntDot::parse(input5),
-        Err(NibbleError::Error(Error2::Parser1(ConvertError(
-            ParseIntError::Overflow(
-                64,
-                b"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999".into()
-            ),
+        Err(NibbleError::Error(Error2::Parser1(ParseError(
+            u64::from_str_radix("99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999", 10)
+                .unwrap_err(),
             Loc::encapsulate_range(0, ..104)
         ))))
     );
     assert_eq!(
         LitIntDot::parse(input6),
-        Err(NibbleError::NotEnough(
-            SeqFormatter2("a literal matching the regex \"^[0-9]+\"", "\".\""),
-            Needed::AtLeast(1),
-            Loc::encapsulate_range(0, ())
-        ))
+        Err(NibbleError::NotEnough(SeqFormatter2("an unsigned integer", "\".\""), Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
     );
 }
 
@@ -300,19 +332,14 @@ fn test_struct_parsable_lit() {
     assert_eq!(LitInt::parse(input4), Ok((LitInt { value: 1, loc: TestLoc::from(Loc::encapsulate_range(0, 0..1)) }, input4.slice(1..))));
     assert_eq!(
         LitInt::parse(input5),
-        Err(NibbleError::Error(ConvertError(
-            ParseIntError::Overflow(
-                64,
-                b"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999".into()
-            ),
+        Err(NibbleError::Error(ParseError(
+            u64::from_str_radix("99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999", 10)
+                .unwrap_err(),
             Loc::encapsulate_range(0, ..104)
         )))
     );
-    assert_eq!(LitInt::parse(input6), Err(NibbleError::Unmatched("a literal matching the regex \"^[0-9]+\"", Loc::encapsulate_range(0, ()))));
-    assert_eq!(
-        LitInt::parse(input7),
-        Err(NibbleError::NotEnough("a literal matching the regex \"^[0-9]+\"", Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
-    );
+    assert_eq!(LitInt::parse(input6), Err(NibbleError::Unmatched("an unsigned integer", Loc::encapsulate_range(0, ()))));
+    assert_eq!(LitInt::parse(input7), Err(NibbleError::NotEnough("an unsigned integer", Needed::AtLeast(1), Loc::encapsulate_range(0, ()))));
 }
 
 #[test]

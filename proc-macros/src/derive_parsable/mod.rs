@@ -11,7 +11,6 @@ mod attrs;
 mod aux;
 mod branch2;
 mod enum2;
-mod lit2;
 mod seq2;
 mod struct2;
 mod term2;
@@ -23,38 +22,33 @@ use enum2::EnumImpl;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, quote};
 use struct2::StructImpl;
-use syn::{Data, DataUnion, DeriveInput, Error, LitStr};
+use syn::{Data, DataUnion, DeriveInput, Error, Type};
 
 
 /***** HELPERS *****/
-struct Whitespace<'a>(Option<&'a Option<LitStr>>);
+struct Whitespace<'a>(Option<&'a Option<Type>>);
 impl<'a> ToTokens for Whitespace<'a> {
     #[inline]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
-        let Some(regex) = self.0 else { return };
+        let Some(ty) = self.0 else { return };
 
         // Either do it with regex generation, or with the global one
-        if let Some(regex) = regex {
+        if let Some(ty) = ty {
+            // We parse as another type to pop
             tokens.extend(quote! {
-                static WHITESPACE_REGEX: ::std::sync::LazyLock<::ast_toolkit2::nibble::macros::Regex> = ::std::sync::LazyLock::new(|| {
-                    ::std::result::Result::unwrap(::ast_toolkit2::nibble::macros::Regex::new(#regex))
-                });
-                let whitespace_regex = &*WHITESPACE_REGEX;
+                ::ast_toolkit2::nibble::macros::assert_infallible::<#ty, ::std::primitive::u8>();
+                let rem = match <#ty as ::ast_toolkit2::nibble::Parsable::<::std::primitive::u8>>::parse(rem) {
+                    ::std::result::Result::Ok((_, rem)) => rem,
+                    ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Unmatched(_, _) | ::ast_toolkit2::nibble::error::NibbleError::NotEnough(_, _, _)) => rem,
+                    // No need to handle the extra branch, we enforce the error type is the never type
+                };
             })
         } else {
+            // We use `Slice`'s method for this
             tokens.extend(quote! {
-                let whitespace_regex = &*::ast_toolkit2::nibble::macros::WHITESPACE_REGEX;
+                let rem = ::ast_toolkit2::nibble::Slice::pop_whitespace(rem);
             });
         }
-
-        // Then run the match
-        tokens.extend(quote! {
-            let rem = if let Some(m) = ::ast_toolkit2::nibble::macros::Regex::find(whitespace_regex, ::ast_toolkit2::nibble::Slice::as_slice(&rem)) {
-                ::ast_toolkit2::nibble::Slice::slice(rem, ::ast_toolkit2::nibble::macros::Match::end(&m)..)
-            } else {
-                rem
-            };
-        });
     }
 }
 

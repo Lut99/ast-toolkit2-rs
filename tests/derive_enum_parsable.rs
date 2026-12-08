@@ -7,7 +7,7 @@
 
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
-use ast_toolkit2::nibble::error::Needed;
+use ast_toolkit2::nibble::error::{Needed, ParseError};
 use ast_toolkit2::nibble::macros::seqs::*;
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
@@ -27,11 +27,40 @@ pub enum NestedSequence {
 
 
 
-#[derive(Debug, Eq, PartialEq, Parsable)]
-#[parse(lit = "^[0-9]+")]
+#[derive(Debug, Eq, PartialEq)]
 pub struct LitInt {
     value: u64,
     loc:   TestLoc,
+}
+impl Parsable<u8> for LitInt {
+    type Formatter = &'static str;
+    type Error = ParseError<std::num::ParseIntError>;
+
+    #[inline]
+    fn expects() -> Self::Formatter { "an unsigned integer" }
+
+    #[inline]
+    fn parse(input: Slice<u8>) -> Result<(Self, Slice<u8>), NibbleError<Self::Formatter, Self::Error>> {
+        // Scan the part of the input that is digits
+        let slice = input.as_slice();
+        let valid_up_to: usize =
+            slice.into_iter().enumerate().find_map(|(i, b)| if !b.is_ascii_digit() { Some(i) } else { None }).unwrap_or(slice.len());
+
+        // Check if we succeeded
+        if valid_up_to == 0 && input.is_empty() {
+            return Err(NibbleError::NotEnough(Self::expects(), Needed::AtLeast(1), input.error_loc()));
+        } else if valid_up_to == 0 {
+            return Err(NibbleError::Unmatched(Self::expects(), input.error_loc()));
+        }
+
+        // SAFETY: Everything up to `valid` is now a proper number -> which are proper ASCII digits
+        let s = unsafe { std::str::from_utf8_unchecked(&slice[..valid_up_to]) };
+        let ((_, loc), rem) = input.head_slice_loc(valid_up_to);
+        let value = u64::from_str_radix(s, 10).map_err(|err| ParseError(err, loc))?;
+
+        // Build Self
+        Ok((Self { value, loc: loc.into() }, rem))
+    }
 }
 
 
