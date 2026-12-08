@@ -112,6 +112,8 @@ impl GroupVisitor {
 visitor_impl!(GroupVisitor as u64 {
     #[cfg(true)]
     {group} LitNum,
+    #[cfg(false)]
+    Dot,
 });
 
 

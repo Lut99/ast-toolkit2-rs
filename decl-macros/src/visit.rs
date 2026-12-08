@@ -255,7 +255,7 @@ macro_rules! visitor_impl {
     // Case where we inject the default name
     ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$(#[$($first_attrs:tt)*])* $({$first_group:ident})? $first:ty $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($(#[$($done_attrs:tt)*])* $({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
         ::ast_toolkit2::visit::__private::paste! {
-            ::ast_toolkit2::visit::visitor_impl!({ __inject_default( $ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({group})? $node $(=> $handler)?),* }, { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler,)* $(#[$($first_attrs)*])* $({$first_group})? $first => [<visit_ $first:snake>] }) });
+            ::ast_toolkit2::visit::visitor_impl!({ __inject_default( $ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({$group})? $node $(=> $handler)?),* }, { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler,)* $(#[$($first_attrs)*])* $({$first_group})? $first => [<visit_ $first:snake>] }) });
         }
     };
     // Case where we keep the given name
@@ -277,11 +277,11 @@ macro_rules! visitor_impl {
     };
 
     // Case where we inject normal match
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* $first:ty => $first_handler:ident $(, $($(#[$($attrs:tt)*])* {$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* $first:ty => $first_handler:ident $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
         ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($(#[$($attrs)*])* $({$group})? $node => $handler),* }, { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler,)* $(#[$($first_attrs)*])* {::ast_toolkit2::visit::Downcastable::as_t::<$first>} => $first_handler }) });
     };
     // Case where we inject group match
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* {group} $first:ty => $first_handler:ident $(, $($(#[$($attrs:tt)*])* {$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* {group} $first:ty => $first_handler:ident $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
         ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($(#[$($attrs)*])* $({$group})? $node => $handler),* }, { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler,)* $(#[$($first_attrs)*])* {<$first as ::ast_toolkit2::visit::Group>::as_group} => $first_handler }) });
     };
     // Base case
@@ -404,7 +404,7 @@ macro_rules! visitor_mut_impl {
     // Case where we inject the default name
     ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$(#[$($first_attrs:tt)*])* $({$first_group:ident})? $first:ty $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($(#[$($done_attrs:tt)*])* $({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
         ::ast_toolkit2::visit::__private::paste! {
-            ::ast_toolkit2::visit::visitor_mut_impl!({ __inject_default( $ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({group})? $node $(=> $handler)?),* }, { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler,)* $(#[$($first_attrs)*])* $({$first_group})? $first => [<visit_ $first:snake _mut>] }) });
+            ::ast_toolkit2::visit::visitor_mut_impl!({ __inject_default( $ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({$group})? $node $(=> $handler)?),* }, { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler,)* $(#[$($first_attrs)*])* $({$first_group})? $first => [<visit_ $first:snake _mut>] }) });
         }
     };
     // Case where we keep the given name
@@ -426,11 +426,11 @@ macro_rules! visitor_mut_impl {
     };
 
     // Case where we inject normal match
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* $first:ty => $first_handler:ident $(, $($(#[$($attrs:tt)*])* {$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* $first:ty => $first_handler:ident $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
         ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($(#[$($attrs)*])* $({$group})? $node => $handler),* }, { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler,)* $(#[$($first_attrs)*])* {::ast_toolkit2::visit::DowncastableMut::as_t_mut::<$first>} => $first_handler }) });
     };
     // Case where we inject group match
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* {group} $first:ty => $first_handler:ident $(, $($(#[$($attrs:tt)*])* {$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* {group} $first:ty => $first_handler:ident $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
         ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($(#[$($attrs)*])* $({$group})? $node => $handler),* }, { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler,)* $(#[$($first_attrs)*])* {<$first as ::ast_toolkit2::visit::GroupMut>::as_group_mut} => $first_handler }) });
     };
     // Base case
