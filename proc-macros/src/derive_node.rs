@@ -10,7 +10,8 @@ use quote::quote;
 use syn::ext::IdentExt as _;
 use syn::parse::{Parse, ParseStream, Parser as _};
 use syn::punctuated::Punctuated;
-use syn::{Data, DeriveInput, Error, Ident, LitStr, Meta, Token};
+use syn::spanned::Spanned as _;
+use syn::{Data, DeriveInput, Error, Expr, Ident, Meta, Token};
 
 use crate::common::inject_trait_bound;
 
@@ -58,13 +59,13 @@ impl<I: Iterator<Item = Result<A, E>>, A: Iterator, E> Iterator for FlattenRes<I
 /***** ATTRIBUTES *****/
 /// Defines struct/enum-level attributes for `#[node(...)]`.
 pub enum OuterAttr {
-    Lit(LitStr),
+    Lit(Expr),
     NonTerm,
-    Term(LitStr),
+    Term(Expr),
 }
 impl OuterAttr {
     #[inline]
-    fn has_lit(attrs: &[Self]) -> Option<&LitStr> {
+    fn has_lit(attrs: &[Self]) -> Option<&Expr> {
         attrs.into_iter().find_map(|a| match a {
             Self::Lit(l) => Some(l),
             _ => None,
@@ -73,7 +74,7 @@ impl OuterAttr {
     #[inline]
     fn has_nonterm(attrs: &[Self]) -> bool { attrs.into_iter().any(|a| matches!(a, Self::NonTerm)) }
     #[inline]
-    fn has_term(attrs: &[Self]) -> Option<&LitStr> {
+    fn has_term(attrs: &[Self]) -> Option<&Expr> {
         attrs.into_iter().find_map(|a| match a {
             Self::Term(t) => Some(t),
             _ => None,
