@@ -86,6 +86,7 @@ pub trait ReplaceWith: Sized {
     /// then return.
     ///
     /// # Arguments
+    /// - `value`: The value to replace `self` with while `replace_with` is running.
     /// - `replace_with`: An [`FnOnce`] closure that takes an owned version of the object and
     ///   generates a replacement. If it panics, `self` is replaced with `value` and then the panic
     ///   is re-casted.
@@ -100,10 +101,26 @@ pub trait ReplaceWith: Sized {
     /// this if your closure does scary things with panic hooks and such.
     ///
     /// # Arguments
+    /// - `value`: The value to replace `self` with while `replace_with` is running.
     /// - `replace_with`: An [`FnOnce`] closure that takes an owned version of the object and
     ///   generates a replacement. If it panics, it is handled as usual because `self` is already
     ///   replaced with `value`.
     fn replace_with_safe_value(&mut self, value: Self, replace_with: impl FnOnce(Self) -> Self);
+
+
+    /// A rather unfortunate last-ditch effort.
+    ///
+    /// Instead of requiring your type to be [`Copy`], [`UnwindSafe`] or have a [`Default`] value,
+    /// this function accepts it will be expensive and just clones the original value instead.
+    /// Super safe in all case, but also extremely LAME.
+    ///
+    /// # Arguments
+    /// - `replace_with`: An [`FnOnce`] closure that takes an owned version of the object and
+    ///   generates a replacement. If it panics, it is handled as usual because `self` is only
+    ///   replaced at the very last moment.
+    fn replace_with_clone(&mut self, replace_with: impl UnwindSafe + FnOnce(Self) -> Self)
+    where
+        Self: Clone;
 }
 
 // Blanket impl
@@ -239,5 +256,15 @@ impl<T: Sized> ReplaceWith for T {
 
         // OK, now write the value back to `self` and drop the original `value`
         std::mem::swap(self, &mut value);
+    }
+
+
+    #[inline]
+    fn replace_with_clone(&mut self, replace_with: impl FnOnce(Self) -> Self)
+    where
+        Self: Clone,
+    {
+        // It's so safe, we make it a oneliner...
+        *self = replace_with(self.clone());
     }
 }
