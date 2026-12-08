@@ -253,45 +253,45 @@ macro_rules! group_mut {
 macro_rules! visitor_impl {
     /* Private processing */
     // Case where we inject the default name
-    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$({$first_group:ident})? $first:ty $(, $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
+    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$(#[$($first_attrs:tt)*])* $({$first_group:ident})? $first:ty $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($(#[$($done_attrs:tt)*])* $({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
         ::ast_toolkit2::visit::__private::paste! {
-            ::ast_toolkit2::visit::visitor_impl!({ __inject_default( $ty $(<$($gen),*>)? $(as $ret)? { $($({group})? $node $(=> $handler)?),* }, { $($({$done_group})? $done => $done_handler,)* $({$first_group})? $first => [<visit_ $first:snake>] }) });
+            ::ast_toolkit2::visit::visitor_impl!({ __inject_default( $ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({group})? $node $(=> $handler)?),* }, { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler,)* $(#[$($first_attrs)*])* $({$first_group})? $first => [<visit_ $first:snake>] }) });
         }
     };
     // Case where we keep the given name
-    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$({$first_group:ident})? $first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
-            ::ast_toolkit2::visit::visitor_impl!({ __inject_default($ty $(<$($gen),*>)? $(as $ret)? { $($({$group})? $node $(=> $handler)?),* }, { $($({$done_group})? $done => $done_handler,)* $({$first_group})? $first => $first_handler }) });
+    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$(#[$($first_attrs:tt)*])* $({$first_group:ident})? $first:ty => $first_handler:ident $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($(#[$($done_attrs:tt)*])* $({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
+        ::ast_toolkit2::visit::visitor_impl!({ __inject_default($ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({$group})? $node $(=> $handler)?),* }, { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler,)* $(#[$($first_attrs)*])* $({$first_group})? $first => $first_handler }) });
     };
     // Base case
-    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {}, {$($({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
-            ::ast_toolkit2::visit::visitor_impl!({ __default_ret($ty $(<$($gen),*>)? $(as $ret)? { $($({$done_group})? $done => $done_handler),* }) });
+    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {}, {$($(#[$($done_attrs:tt)*])* $({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
+        ::ast_toolkit2::visit::visitor_impl!({ __default_ret($ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler),* }) });
     };
 
     // Case where we inject the default return type
-    ({ __default_ret($ty:ident $(<$($gen:tt),*>)? {$($({$group:ident})? $node:ty => $handler:ident),*}) }) => {
-            ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as () { $($({$group})? $node => $handler),* }, {}) });
+    ({ __default_ret($ty:ident $(<$($gen:tt),*>)? {$($(#[$($attrs:tt)*])* $({$group:ident})? $node:ty => $handler:ident),*}) }) => {
+        ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as () { $($(#[$($attrs)*])* $({$group})? $node => $handler),* }, {}) });
     };
     // Case where we keep the given return type
-    ({ __default_ret($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$($({$group:ident})? $node:ty => $handler:ident),*}) }) => {
-            ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret { $($({$group})? $node => $handler),* }, {}) });
+    ({ __default_ret($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$($(#[$($attrs:tt)*])* $({$group:ident})? $node:ty => $handler:ident),*}) }) => {
+        ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret { $($(#[$($attrs)*])* $({$group})? $node => $handler),* }, {}) });
     };
 
     // Case where we inject normal match
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty => $handler:ident)* }, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
-            ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($({$group})? $node => $handler),* }, { $({$($done_match_fn)*} => $done_handler,)* {::ast_toolkit2::visit::Downcastable::as_t::<$first>} => $first_handler }) });
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* $first:ty => $first_handler:ident $(, $($(#[$($attrs:tt)*])* {$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+        ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($(#[$($attrs)*])* $({$group})? $node => $handler),* }, { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler,)* $(#[$($first_attrs)*])* {::ast_toolkit2::visit::Downcastable::as_t::<$first>} => $first_handler }) });
     };
     // Case where we inject group match
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {{group} $first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty => $handler:ident)* }, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
-            ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($({$group})? $node => $handler),* }, { $({$($done_match_fn)*} => $done_handler,)* {<$first as ::ast_toolkit2::visit::Group>::as_group} => $first_handler }) });
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* {group} $first:ty => $first_handler:ident $(, $($(#[$($attrs:tt)*])* {$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+        ::ast_toolkit2::visit::visitor_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($(#[$($attrs)*])* $({$group})? $node => $handler),* }, { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler,)* $(#[$($first_attrs)*])* {<$first as ::ast_toolkit2::visit::Group>::as_group} => $first_handler }) });
     };
     // Base case
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {}, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
-            ::ast_toolkit2::visit::visitor_impl!({ __impl($ty $(<$($gen),*>)? as $ret { $({$($done_match_fn)*} => $done_handler),* }) });
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {}, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+        ::ast_toolkit2::visit::visitor_impl!({ __impl($ty $(<$($gen),*>)? as $ret { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler),* }) });
     };
 
 
     /* Impl */
-    ({ __impl($ty:ident $(<$($gen:tt),*>)? as $ret:ty { $({$($match_fn:tt)*} => $handler:ident),* }) }) => {
+    ({ __impl($ty:ident $(<$($gen:tt),*>)? as $ret:ty { $($(#[$($attrs:tt)*])* {$($match_fn:tt)*} => $handler:ident),* }) }) => {
         impl $(<$($gen)*>)? ::ast_toolkit2::visit::Visitor for $ty $(<$($gen)*>)? {
             type Result = $ret;
 
@@ -299,6 +299,7 @@ macro_rules! visitor_impl {
             fn visit<N: ::ast_toolkit2::visit::Visit>(&mut self, node: &N) -> Self::Result {
                 // Given special cases
                 $(
+                    $(#[$($attrs)*])*
                     if let ::std::option::Option::Some(node) = $($match_fn)*(node) {
                         return self.$handler(node);
                     }
@@ -312,8 +313,8 @@ macro_rules! visitor_impl {
 
 
     /* Public interface */
-    ($ty:ident $(<$($gen:tt),* $(,)?>)? $(as $ret:ty)? { $($({$group:ident})? $node:ty $(=> $handler:ident)?),* $(,)? }) => {
-        ::ast_toolkit2::visit::visitor_impl!({ __inject_default($ty $(<$($gen),*>)? $(as $ret)? { $($({$group})? $node $(=> $handler)?),* }, {}) });
+    ($ty:ident $(<$($gen:tt),* $(,)?>)? $(as $ret:ty)? { $($(#[$($attrs:tt)*])* $({$group:ident})? $node:ty $(=> $handler:ident)?),* $(,)? }) => {
+        ::ast_toolkit2::visit::visitor_impl!({ __inject_default($ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({$group})? $node $(=> $handler)?),* }, {}) });
     };
 }
 
@@ -401,45 +402,45 @@ macro_rules! visitor_impl {
 macro_rules! visitor_mut_impl {
     /* Private processing */
     // Case where we inject the default name
-    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$({$first_group:ident})? $first:ty $(, $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
+    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$(#[$($first_attrs:tt)*])* $({$first_group:ident})? $first:ty $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($(#[$($done_attrs:tt)*])* $({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
         ::ast_toolkit2::visit::__private::paste! {
-            ::ast_toolkit2::visit::visitor_mut_impl!({ __inject_default( $ty $(<$($gen),*>)? $(as $ret)? { $($({group})? $node $(=> $handler)?),* }, { $($({$done_group})? $done => $done_handler,)* $({$first_group})? $first => [<visit_ $first:snake _mut>] }) });
+            ::ast_toolkit2::visit::visitor_mut_impl!({ __inject_default( $ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({group})? $node $(=> $handler)?),* }, { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler,)* $(#[$($first_attrs)*])* $({$first_group})? $first => [<visit_ $first:snake _mut>] }) });
         }
     };
     // Case where we keep the given name
-    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$({$first_group:ident})? $first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __inject_default($ty $(<$($gen),*>)? $(as $ret)? { $($({$group})? $node $(=> $handler)?),* }, { $($({$done_group})? $done => $done_handler,)* $({$first_group})? $first => $first_handler }) });
+    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {$(#[$($first_attrs:tt)*])* $({$first_group:ident})? $first:ty => $first_handler:ident $(, $(#[$($attrs:tt)*])* $({$group:ident})? $node:ty $(=> $handler:ident)?)*}, {$($(#[$($done_attrs:tt)*])* $({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __inject_default($ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({$group})? $node $(=> $handler)?),* }, { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler,)* $(#[$($first_attrs)*])* $({$first_group})? $first => $first_handler }) });
     };
     // Base case
-    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {}, {$($({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __default_ret($ty $(<$($gen),*>)? $(as $ret)? { $($({$done_group})? $done => $done_handler),* }) });
+    ({ __inject_default($ty:ident $(<$($gen:tt),*>)? $(as $ret:ty)? {}, {$($(#[$($done_attrs:tt)*])* $({$done_group:ident})? $done:ty => $done_handler:ident),*}) }) => {
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __default_ret($ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($done_attrs)*])* $({$done_group})? $done => $done_handler),* }) });
     };
 
     // Case where we inject the default return type
-    ({ __default_ret($ty:ident $(<$($gen:tt),*>)? {$($({$group:ident})? $node:ty => $handler:ident),*}) }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as () { $($({$group})? $node => $handler),* }, {}) });
+    ({ __default_ret($ty:ident $(<$($gen:tt),*>)? {$($(#[$($attrs:tt)*])* $({$group:ident})? $node:ty => $handler:ident),*}) }) => {
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as () { $($(#[$($attrs)*])* $({$group})? $node => $handler),* }, {}) });
     };
     // Case where we keep the given return type
-    ({ __default_ret($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$($({$group:ident})? $node:ty => $handler:ident),*}) }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret { $($({$group})? $node => $handler),* }, {}) });
+    ({ __default_ret($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$($(#[$($attrs:tt)*])* $({$group:ident})? $node:ty => $handler:ident),*}) }) => {
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret { $($(#[$($attrs)*])* $({$group})? $node => $handler),* }, {}) });
     };
 
     // Case where we inject normal match
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty => $handler:ident)* }, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($({$group})? $node => $handler),* }, { $({$($done_match_fn)*} => $done_handler,)* {::ast_toolkit2::visit::DowncastableMut::as_t_mut::<$first>} => $first_handler }) });
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* $first:ty => $first_handler:ident $(, $($(#[$($attrs:tt)*])* {$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($(#[$($attrs)*])* $({$group})? $node => $handler),* }, { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler,)* $(#[$($first_attrs)*])* {::ast_toolkit2::visit::DowncastableMut::as_t_mut::<$first>} => $first_handler }) });
     };
     // Case where we inject group match
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {{group} $first:ty => $first_handler:ident $(, $({$group:ident})? $node:ty => $handler:ident)* }, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($({$group})? $node => $handler),* }, { $({$($done_match_fn)*} => $done_handler,)* {<$first as ::ast_toolkit2::visit::GroupMut>::as_group_mut} => $first_handler }) });
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {$(#[$($first_attrs:tt)*])* {group} $first:ty => $first_handler:ident $(, $($(#[$($attrs:tt)*])* {$group:ident})? $node:ty => $handler:ident)* }, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __handle_groups($ty $(<$($gen),*>)? as $ret {$($(#[$($attrs)*])* $({$group})? $node => $handler),* }, { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler,)* $(#[$($first_attrs)*])* {<$first as ::ast_toolkit2::visit::GroupMut>::as_group_mut} => $first_handler }) });
     };
     // Base case
-    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {}, { $({$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __impl($ty $(<$($gen),*>)? as $ret { $({$($done_match_fn)*} => $done_handler),* }) });
+    ({ __handle_groups($ty:ident $(<$($gen:tt),*>)? as $ret:ty {}, { $($(#[$($done_attrs:tt)*])* {$($done_match_fn:tt)*} => $done_handler:ident),* }) }) => {
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __impl($ty $(<$($gen),*>)? as $ret { $($(#[$($done_attrs)*])* {$($done_match_fn)*} => $done_handler),* }) });
     };
 
 
     /* Impl */
-    ({ __impl($ty:ident $(<$($gen:tt),*>)? as $ret:ty { $({$($match_fn:tt)*} => $handler:ident),* }) }) => {
+    ({ __impl($ty:ident $(<$($gen:tt),*>)? as $ret:ty { $($(#[$($attrs:tt)*])* {$($match_fn:tt)*} => $handler:ident),* }) }) => {
         impl $(<$($gen)*>)? ::ast_toolkit2::visit::VisitorMut for $ty $(<$($gen)*>)? {
             type Result = $ret;
 
@@ -447,6 +448,7 @@ macro_rules! visitor_mut_impl {
             fn visit_mut<N: ::ast_toolkit2::visit::VisitMut>(&mut self, node: &mut N) -> Self::Result {
                 // Given special cases
                 $(
+                    $(#[$($attrs)*])*
                     if let ::std::option::Option::Some(node) = $($match_fn)*(node) {
                         return self.$handler(node);
                     }
@@ -460,7 +462,7 @@ macro_rules! visitor_mut_impl {
 
 
     /* Public interface */
-    ($ty:ident $(<$($gen:tt),* $(,)?>)? $(as $ret:ty)? { $($({$group:ident})? $node:ty $(=> $handler:ident)?),* $(,)? }) => {
-        ::ast_toolkit2::visit::visitor_mut_impl!({ __inject_default($ty $(<$($gen),*>)? $(as $ret)? { $($({$group})? $node $(=> $handler)?),* }, {}) });
+    ($ty:ident $(<$($gen:tt),* $(,)?>)? $(as $ret:ty)? { $($(#[$($attrs:tt)*])* $({$group:ident})? $node:ty $(=> $handler:ident)?),* $(,)? }) => {
+        ::ast_toolkit2::visit::visitor_mut_impl!({ __inject_default($ty $(<$($gen),*>)? $(as $ret)? { $($(#[$($attrs)*])* $({$group})? $node $(=> $handler)?),* }, {}) });
     };
 }

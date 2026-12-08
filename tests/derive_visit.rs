@@ -110,6 +110,7 @@ impl GroupVisitor {
     fn visit_lit_num(&mut self, node: LitNum<'_>) -> u64 { node.value() }
 }
 visitor_impl!(GroupVisitor as u64 {
+    #[cfg(true)]
     {group} LitNum,
 });
 
