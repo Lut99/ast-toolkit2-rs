@@ -214,6 +214,54 @@ impl Length {
 
 
 
+    /// If this is a [`Length::Fixed`], runs the given closure on it to transform it.
+    ///
+    /// # Arguments
+    /// - `map`: The closure to transform the fixed length.
+    ///
+    /// # Returns
+    /// Self but, if we were [`Length::Fixed`], with a transformed length.
+    #[inline]
+    pub fn fixed_map(mut self, map: impl FnOnce(u64) -> u64) -> Self {
+        if let Self::Fixed(value) = &mut self {
+            *value = map(*value);
+        }
+        self
+    }
+
+    /// If this is a [`Length::Fixed`], replaces it with the given length.
+    ///
+    /// # Arguments
+    /// - `len`: Another `length` to try when this is a [`Length::Fixed`].
+    ///
+    /// # Returns
+    /// Self but, if we were [`Length::Fixed`], with a transformed length.
+    #[inline]
+    pub fn fixed_and(mut self, len: Self) -> Self {
+        if matches!(self, Self::Fixed(_)) {
+            self = len;
+        }
+        self
+    }
+
+    /// If this is a [`Length::Fixed`], runs the given closure on it to transform it into any
+    /// [`Length`].
+    ///
+    /// Some people might call this a flap map.
+    ///
+    /// # Arguments
+    /// - `map`: The closure to transform the fixed length.
+    ///
+    /// # Returns
+    /// Self but, if we were [`Length::Fixed`], with a transformed length.
+    #[inline]
+    pub fn fixed_and_then(mut self, map: impl FnOnce(u64) -> Self) -> Self {
+        if let Self::Fixed(value) = &mut self {
+            self = map(*value);
+        }
+        self
+    }
+
     /// Returns the fixed length of this Length, or else a given value if this is
     /// [`Length::Indefinite`].
     #[inline]
@@ -234,6 +282,16 @@ impl Length {
             Self::Indefinite => value(),
         }
     }
+
+
+
+    /// Returns true iff this Length is a [`Length::Fixed`].
+    #[inline(always)]
+    pub const fn is_fixed(&self) -> bool { matches!(self, Self::Fixed(_)) }
+
+    /// Returns true iff this Length is a [`Length::Indefinite`].
+    #[inline(always)]
+    pub const fn is_indefinite(&self) -> bool { matches!(self, Self::Indefinite) }
 }
 
 // Conversion
