@@ -37,7 +37,7 @@ use crate::loc::Located;
 /// Shorthand for including all the traits of this crate.
 pub mod prelude {
     pub use super::Parsable;
-    pub use super::error::ResultExt;
+    pub use super::error::{ResultExt, ResultExtInfallible};
 }
 
 

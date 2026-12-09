@@ -9,6 +9,26 @@ use super::NibbleError;
 
 
 /***** LIBRARY *****/
+/// Special case of [`ResultExt`] for when the error if infallible.
+pub trait ResultExtInfallible<T, F>: ResultExt<T, F, !> {
+    /// Maps an `E`rror that if infallible to literally anything else.
+    ///
+    /// # Returns
+    /// A new instance of `Self` with `E` mapped.
+    fn map_infallible<E2>(self) -> Result<T, NibbleError<F, E2>>;
+}
+impl<T, F> ResultExtInfallible<T, F> for Result<T, NibbleError<F, !>> {
+    #[inline]
+    fn map_infallible<E2>(self) -> Result<T, NibbleError<F, E2>> {
+        match self {
+            Ok(res) => Ok(res),
+            Err(err) => Err(err.map_infallible()),
+        }
+    }
+}
+
+
+
 /// Trait for conveniently calling [`NibbleError`]'s map functions through a [`Result`].
 pub trait ResultExt<T, F, E> {
     /// Transforms any [`NibbleError::Unmatched()`] into an [`Option`] for convenience.

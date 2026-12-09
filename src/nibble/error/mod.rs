@@ -14,7 +14,7 @@ use std::error::Error;
 use std::fmt::{Debug, Display, Formatter, Result as FResult};
 
 pub use parse_error::ParseError;
-pub use result_ext::ResultExt;
+pub use result_ext::{ResultExt, ResultExtInfallible};
 
 use crate::diag::{Annotation, Diag, Diagnostic, Severity, Theme};
 use crate::loc::test::TestLoc;
@@ -143,8 +143,6 @@ impl<F, E> NibbleError<F, E> {
     ///
     /// # Returns
     /// A new instance of `Self` with `F` mapped.
-    ///
-    /// Note that `E` is also implicitly converted with its [`From`]-implementation!
     #[inline]
     pub fn map_fmt<F2>(self, map: impl FnOnce(F) -> F2) -> NibbleError<F2, E> {
         match self {
@@ -163,14 +161,25 @@ impl<F, E> NibbleError<F, E> {
     ///
     /// # Returns
     /// A new instance of `Self` with `E` mapped.
-    ///
-    /// Note that `F` is also implicitly converted with its [`From`]-implementation!
     #[inline]
     pub fn map_nerr<E2>(self, map: impl FnOnce(E) -> E2) -> NibbleError<F, E2> {
         match self {
             Self::Unmatched(fmt, loc) => NibbleError::Unmatched(fmt, loc),
             Self::NotEnough(fmt, needed, loc) => NibbleError::NotEnough(fmt, needed, loc),
             Self::Error(err) => NibbleError::Error(map(err)),
+        }
+    }
+}
+impl<F> NibbleError<F, !> {
+    /// Maps an `E`rror that if infallible to literally anything else.
+    ///
+    /// # Returns
+    /// A new instance of `Self` with `E` mapped.
+    #[inline]
+    pub fn map_infallible<E2>(self) -> NibbleError<F, E2> {
+        match self {
+            Self::Unmatched(fmt, loc) => NibbleError::Unmatched(fmt, loc),
+            Self::NotEnough(fmt, needed, loc) => NibbleError::NotEnough(fmt, needed, loc),
         }
     }
 }
