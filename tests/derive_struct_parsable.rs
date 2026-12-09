@@ -380,7 +380,7 @@ fn test_struct_parsable_kw_term() {
     let input7 = Slice::with_raw_id(0, b"");
     assert_eq!(Fn::parse(input1), Ok((Fn(TestLoc::from(Loc::encapsulate_range(0, 0..2))), input1.slice(2..))));
     assert_eq!(Fn::parse(input2), Ok((Fn(TestLoc::from(Loc::encapsulate_range(0, 0..2))), input2.slice(2..))));
-    assert_eq!(Fn::parse(input3), Err(NibbleError::Unmatched(TermFormatter("fn"), Loc::encapsulate_range(0, 2..2))));
+    assert_eq!(Fn::parse(input3), Err(NibbleError::Unmatched(TermFormatter("fn"), Loc::encapsulate_range(0, 2..3))));
     assert_eq!(Fn::parse(input4), Err(NibbleError::Unmatched(TermFormatter("fn"), Loc::encapsulate_range(0, 1..2))));
     assert_eq!(Fn::parse(input5), Err(NibbleError::Unmatched(TermFormatter("fn"), Loc::encapsulate_range(0, ..1))));
     assert_eq!(Fn::parse(input6), Err(NibbleError::NotEnough(TermFormatter("fn"), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 1..1))));

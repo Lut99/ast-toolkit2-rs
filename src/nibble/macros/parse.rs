@@ -9,7 +9,7 @@ use std::convert::Infallible;
 
 use super::super::Slice;
 use super::super::error::{Needed, NibbleError};
-use crate::loc::Loc;
+use crate::loc::{Length, Loc};
 
 
 /***** LIBRARY *****/
@@ -59,14 +59,16 @@ pub fn parse_term_kw_impl<'s, F: Clone>(
     input: Slice<'s, u8>,
 ) -> Result<(Loc, Slice<'s, u8>), NibbleError<F, Infallible>> {
     // Parse the token normally
-    let (loc, rem) = parse_term_punct_impl(expects.clone(), term, input)?;
+    let (mut loc, rem) = parse_term_punct_impl(expects.clone(), term, input)?;
 
     // Ensure the remainder does not continue with a token
     let (head, _) = rem.head_slice(1);
     if let [head] = head
         && sepcheck(head)
     {
-        return Err(NibbleError::Unmatched(expects, loc.slice((term.as_bytes().len()..).into())));
+        loc.range.pos += term.as_bytes().len() as u64;
+        loc.range.len = Length::Fixed(1);
+        return Err(NibbleError::Unmatched(expects, loc));
     }
 
     // Else, we good
@@ -114,7 +116,7 @@ mod tests {
         assert_eq!(parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input1), Ok((Loc::encapsulate_range(0, ..3), input1.slice(3..))));
         assert_eq!(
             parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input2),
-            Err(NibbleError::Unmatched("\"foo\"", Loc::encapsulate_range(0, 3..3)))
+            Err(NibbleError::Unmatched("\"foo\"", Loc::encapsulate_range(0, 3..4)))
         );
         assert_eq!(
             parse_term_kw_impl("\"foo\"", "foo", &end_of_ident, input3),
