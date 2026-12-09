@@ -167,6 +167,26 @@ pub trait Visit: Downcastable {
     fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result;
 }
 
+// Std impls
+impl Visit for ! {
+    #[inline(always)]
+    fn visit<V: Visitor>(&self, _visitor: &mut V) -> V::Result {
+        #[cfg(debug_assertions)]
+        panic!("It is unsound to call Visit::visit() on `!`!");
+        #[cfg(not(debug_assertions))]
+        // SAFETY: `!` can never be constructed and hence, this method can never be called.
+        // If someone goes out of their way (a lot!) to violate this constraint, then it's on them.
+        // (But because we're friendly we'll be panicking in the debug profile).
+        unsafe {
+            std::hint::unreachable_unchecked()
+        }
+    }
+}
+impl Visit for () {
+    #[inline(always)]
+    fn visit<V: Visitor>(&self, _visitor: &mut V) -> V::Result { Initializable::init() }
+}
+
 // Pointer-like impls
 visit_ptr_impl!(Box<T>);
 visit_ptr_impl!(Rc<T>);
@@ -196,6 +216,26 @@ pub trait VisitMut: DowncastableMut + Visit {
     ///
     /// # Returns
     fn visit_mut<V: VisitorMut>(&mut self, visitor: &mut V) -> V::Result;
+}
+
+// Std impls
+impl VisitMut for ! {
+    #[inline(always)]
+    fn visit_mut<V: VisitorMut>(&mut self, _visitor: &mut V) -> V::Result {
+        #[cfg(debug_assertions)]
+        panic!("It is unsound to call VisitMut::visit_mut() on `!`!");
+        #[cfg(not(debug_assertions))]
+        // SAFETY: `!` can never be constructed and hence, this method can never be called.
+        // If someone goes out of their way (a lot!) to violate this constraint, then it's on them.
+        // (But because we're friendly we'll be panicking in the debug profile).
+        unsafe {
+            std::hint::unreachable_unchecked()
+        }
+    }
+}
+impl VisitMut for () {
+    #[inline(always)]
+    fn visit_mut<V: VisitorMut>(&mut self, _visitor: &mut V) -> V::Result { Initializable::init() }
 }
 
 // Pointer-like impls
