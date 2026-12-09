@@ -46,9 +46,9 @@ struct Skip {
 #[derive(Debug, Eq, PartialEq, Parsable)]
 struct SkipLong {
     dot1:  Dot,
-    dot2:  Dot,
     #[parse(skip)]
     extra: String,
+    dot2:  Dot,
 }
 
 #[derive(Debug, Eq, PartialEq, Parsable)]

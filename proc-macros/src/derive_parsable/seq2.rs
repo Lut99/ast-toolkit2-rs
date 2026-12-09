@@ -66,7 +66,8 @@ impl<'p, 'a, 'f> ToTokens for ParseImpl<'p, 'a, 'f> {
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Go through all of the (unskipped) fields and generate impls for them
         let err = tys::SeqErr(self.1.recursive, self.1.fields);
-        for (i, field) in self.1.fields.into_iter().enumerate() {
+        let mut i: usize = 0;
+        for field in self.1.fields {
             // If it's skipped, generate the default instead
             let name = &field.name;
             let ty = &field.parsed_ty();
@@ -135,6 +136,9 @@ impl<'p, 'a, 'f> ToTokens for ParseImpl<'p, 'a, 'f> {
                     });
                 }
             }
+
+            // Increment the counter to mark a non-skipped field was processed
+            i += 1;
         }
 
         // Build the final call
