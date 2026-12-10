@@ -86,19 +86,19 @@ mod tests {
 
     #[test]
     fn test_parse_term_impl_punct() {
-        let input1 = Slice::with_raw_id(0, b".");
-        let input2 = Slice::with_raw_id(0, b"..");
-        let input3 = Slice::with_raw_id(0, b" .");
+        let input1 = Slice::with_raw_id(0, b"@!");
+        let input2 = Slice::with_raw_id(0, b"@!@!");
+        let input3 = Slice::with_raw_id(0, b" @!");
         let input4 = Slice::with_raw_id(0, b",");
         let input5 = Slice::with_raw_id(0, b"");
 
-        assert_eq!(parse_term_punct_impl("\".\"", ".", input1), Ok((Loc::encapsulate_range(0, ..1), input1.slice(1..))));
-        assert_eq!(parse_term_punct_impl("\".\"", ".", input2), Ok((Loc::encapsulate_range(0, ..1), input2.slice(1..))));
-        assert_eq!(parse_term_punct_impl("\".\"", ".", input3), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, ..1))));
-        assert_eq!(parse_term_punct_impl("\".\"", ".", input4), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, ..1))));
+        assert_eq!(parse_term_punct_impl("\"@!\"", "@!", input1), Ok((Loc::encapsulate_range(0, ..2), input1.slice(2..))));
+        assert_eq!(parse_term_punct_impl("\"@!\"", "@!", input2), Ok((Loc::encapsulate_range(0, ..2), input2.slice(2..))));
+        assert_eq!(parse_term_punct_impl("\"@!\"", "@!", input3), Err(NibbleError::Unmatched("\"@!\"", Loc::encapsulate_range(0, ..2))));
+        assert_eq!(parse_term_punct_impl("\"@!\"", "@!", input4), Err(NibbleError::Unmatched("\"@!\"", Loc::encapsulate_range(0, ..1))));
         assert_eq!(
-            parse_term_punct_impl("\".\"", ".", input5),
-            Err(NibbleError::NotEnough("\".\"", Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))
+            parse_term_punct_impl("\"@!\"", "@!", input5),
+            Err(NibbleError::NotEnough("\"@!\"", Needed::Bounded(2, 2), Loc::encapsulate_range(0, ())))
         );
     }
 
