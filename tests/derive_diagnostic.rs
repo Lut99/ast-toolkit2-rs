@@ -92,6 +92,31 @@ fn test_derive_diagnostic_structs() {
     #[diag(error, msg = "Main problem", note = "Check this out", note = "And this")]
     struct Note;
 
+    // Flattening, one tuple
+    #[derive(Diagnostic)]
+    #[diag(flatten)]
+    struct FlattenOneTuple(Note);
+
+    // Flattening, one strcut
+    #[derive(Diagnostic)]
+    #[diag(flatten)]
+    struct FlattenOneStruct {
+        field: Note,
+    }
+
+    // Flattening, multiple tuple
+    #[derive(Diagnostic)]
+    #[diag(flatten = {0})]
+    struct FlattenMultipleTuple(Note, String);
+
+    // Flattening, multiple struct
+    #[derive(Diagnostic)]
+    #[diag(flatten<()> = field)]
+    struct FlattenMultipleStruct {
+        field: Note,
+        other: String,
+    }
+
 
     const ID: u64 = 0;
     assert_eq!(SimpleSyntaxSugar { loc: Loc::encapsulate(ID) }.as_diag(), Diag::<u8> {
@@ -213,12 +238,20 @@ fn test_derive_diagnostic_structs() {
         notes:  vec!["Check this out".into(), "And this".into()],
         annots: Vec::new(),
     });
+    assert_eq!(Diagnostic::<u8>::as_diag(&FlattenOneTuple(Note)), Note.as_diag());
+    assert_eq!(Diagnostic::<u8>::as_diag(&FlattenOneStruct { field: Note }), Note.as_diag());
+    assert_eq!(Diagnostic::<u8>::as_diag(&FlattenMultipleTuple(Note, String::new())), Note.as_diag());
+    assert_eq!(Diagnostic::<()>::as_diag(&FlattenMultipleStruct { field: Note, other: String::new() }), Note.as_diag());
 }
 
 
 
 #[test]
 fn test_derive_diagnostic_enums() {
+    #[derive(Diagnostic)]
+    #[diag(error, msg = "Main problem", note = "Check this out", note = "And this")]
+    struct Note;
+
     #[derive(Diagnostic)]
     enum Test {
         // Simple syntax sugar case
@@ -264,6 +297,22 @@ fn test_derive_diagnostic_enums() {
 
         #[diag(error, note = "Check this out", note = "And this")]
         Note,
+
+        // Flattening, one tuple
+        #[diag(flatten)]
+        FlattenOneTuple(Note),
+
+        // Flattening, one strcut
+        #[diag(flatten)]
+        FlattenOneStruct { field: Note },
+
+        // Flattening, multiple tuple
+        #[diag(flatten = {0})]
+        FlattenMultipleTuple(Note, String),
+
+        // Flattening, multiple struct
+        #[diag(flatten<u8> = field)]
+        FlattenMultipleStruct { field: Note, other: String },
     }
     impl Display for Test {
         #[inline]
@@ -396,4 +445,8 @@ fn test_derive_diagnostic_enums() {
         notes:  vec!["Check this out".into(), "And this".into()],
         annots: Vec::new(),
     });
+    assert_eq!(Diagnostic::<u8>::as_diag(&Test::FlattenOneTuple(Note)), Note.as_diag());
+    assert_eq!(Diagnostic::<u8>::as_diag(&Test::FlattenOneStruct { field: Note }), Note.as_diag());
+    assert_eq!(Diagnostic::<u8>::as_diag(&Test::FlattenMultipleTuple(Note, String::new())), Note.as_diag());
+    assert_eq!(Diagnostic::<u8>::as_diag(&Test::FlattenMultipleStruct { field: Note, other: String::new() }), Note.as_diag());
 }

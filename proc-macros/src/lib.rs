@@ -9,7 +9,7 @@
 #[cfg(any(feature = "diag", feature = "loc", feature = "tree"))]
 mod common;
 #[cfg(feature = "diag")]
-mod derive_diagnostic;
+mod derive_diagnostic2;
 #[cfg(feature = "loc")]
 mod derive_located;
 #[cfg(feature = "tree")]
@@ -30,7 +30,11 @@ use proc_macro::TokenStream;
 #[doc = include_str!("../docs/diagnostic.md")]
 #[proc_macro_derive(Diagnostic, attributes(diag, annot))]
 pub fn derive_diagnostic(item: TokenStream) -> TokenStream {
-    match derive_diagnostic::handle(item.into()) {
+    // match derive_diagnostic::handle(item.into()) {
+    //     Ok(res) => res.into(),
+    //     Err(err) => err.into_compile_error().into(),
+    // }
+    match derive_diagnostic2::handle(item.into()) {
         Ok(res) => res.into(),
         Err(err) => err.into_compile_error().into(),
     }
