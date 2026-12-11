@@ -48,20 +48,6 @@ impl<'a, F: Fn(usize) -> FT, I: Clone + Iterator<Item = IT>, FT: ToTokens, IT: C
     }
 }
 
-enum RecursiveOrTupleSplitter<'a, F, I: Iterator<Item = IT>, IT> {
-    Recursive,
-    TupleSplitter(TupleSplitter<'a, F, I, IT>),
-}
-impl<'a, F: Fn(usize) -> FT, I: Clone + Iterator<Item = IT>, FT: ToTokens, IT: Clone + ToTokens> ToTokens for RecursiveOrTupleSplitter<'a, F, I, IT> {
-    #[inline]
-    fn to_tokens(&self, tokens: &mut TokenStream2) {
-        match self {
-            Self::Recursive => tokens.extend(quote! { ::ast_toolkit2::nibble::macros::DynError<::std::primitive::u8> }),
-            Self::TupleSplitter(ts) => ts.to_tokens(tokens),
-        }
-    }
-}
-
 
 
 
@@ -169,16 +155,15 @@ impl<'f> SeqErr<'f> {
     /// - `recursive`: Whether the parent is recursive and will, therefore, erase all types.
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
-        if self.0 {
-            // It's recursive
-            RecursiveOrTupleSplitter::Recursive
-        } else {
-            RecursiveOrTupleSplitter::TupleSplitter(TupleSplitter::chevrons(
-                &|i| {
-                    let ident = Ident::new(&format!("Error{i}"), Span::call_site());
-                    quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
-                },
-                self.1.into_iter().filter(|f| !f.skip).map(|f| {
+        TupleSplitter::chevrons(
+            &|i| {
+                let ident = Ident::new(&format!("Error{i}"), Span::call_site());
+                quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
+            },
+            self.1.into_iter().filter(|f| !f.skip).map(|f| {
+                if self.0 {
+                    quote! { ::ast_toolkit2::nibble::macros::DynError<::std::primitive::u8> }
+                } else {
                     let ty = f.parsed_ty();
                     let res = if f.try_as {
                         let og_ty = &f.ty;
@@ -191,9 +176,9 @@ impl<'f> SeqErr<'f> {
                     } else {
                         res
                     }
-                }),
-            ))
-        }
+                }
+            }),
+        )
     }
 
     /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
@@ -230,9 +215,14 @@ impl<'f> SeqErr<'f> {
         } else {
             inner
         };
+        let inner = if self.0 {
+            quote! { ::ast_toolkit2::nibble::macros::DynError::new(#inner) }
+        } else {
+            inner
+        };
 
-        // Generate the normal code
-        let res = BranchFinder::new(
+        // Now let the branchfinder do the rest
+        BranchFinder::new(
             nth + 1,
             self.1.into_iter().filter(|f| !f.skip).count(),
             |i| {
@@ -242,14 +232,6 @@ impl<'f> SeqErr<'f> {
             |i| Ident::new(&format!("Parser{i}"), Span::call_site()),
             inner,
         )
-        .into_token_stream();
-
-        // Wrap it in the type-erasing error type if necessary
-        if self.0 {
-            quote! { ::ast_toolkit2::nibble::macros::DynError::new(::std::boxed::Box::new(#res)) }
-        } else {
-            res
-        }
     }
 }
 
@@ -264,18 +246,19 @@ impl<'a, 'f> BranchErr<'a, 'f> {
     /// possible nesting them, for type reasons.
     #[inline(always)]
     pub fn ty(&self) -> impl ToTokens {
-        if self.0 {
-            // It's recursive
-            RecursiveOrTupleSplitter::Recursive
-        } else {
-            RecursiveOrTupleSplitter::TupleSplitter(TupleSplitter::chevrons(
-                &|i| {
-                    let ident = Ident::new(&format!("Error{i}"), Span::call_site());
-                    quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
-                },
-                self.1.iter().map(|s| s.err_ty()),
-            ))
-        }
+        TupleSplitter::chevrons(
+            &|i| {
+                let ident = Ident::new(&format!("Error{i}"), Span::call_site());
+                quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
+            },
+            self.1.iter().map(|s| {
+                if self.0 {
+                    quote! { ::ast_toolkit2::nibble::macros::DynError<::std::primitive::u8> }
+                } else {
+                    s.err_ty().into_token_stream()
+                }
+            }),
+        )
     }
 
     /// Returns something [`ToTokens`] that will generate a reference to the correct tuple error,
@@ -289,8 +272,7 @@ impl<'a, 'f> BranchErr<'a, 'f> {
     where
         'f: 'i,
     {
-        // Generate the normal code
-        let res = BranchFinder::new(
+        BranchFinder::new(
             nth + 1,
             self.1.len(),
             |i| {
@@ -298,16 +280,12 @@ impl<'a, 'f> BranchErr<'a, 'f> {
                 quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
             },
             |i| Ident::new(&format!("Parser{i}"), Span::call_site()),
-            err,
+            if self.0 {
+                quote! { ::ast_toolkit2::nibble::macros::DynError::new(#err) }
+            } else {
+                err.into_token_stream()
+            },
         )
-        .into_token_stream();
-
-        // Wrap it in the type-erasing error type if necessary
-        if self.0 {
-            quote! { ::ast_toolkit2::nibble::macros::DynError::new(::std::boxed::Box::new(#res)) }
-        } else {
-            res
-        }
     }
 }
 

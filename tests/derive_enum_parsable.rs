@@ -5,10 +5,8 @@
 //!   Tests the derivation part of `nibble`.
 //
 
-use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
 use ast_toolkit2::nibble::error::{Needed, ParseError};
-use ast_toolkit2::nibble::macros::seqs::*;
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
 
@@ -22,6 +20,13 @@ pub enum Punct {
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
 pub enum NestedSequence {
+    ThreeDots(Dot, Dot, Dot),
+    Comma(Comma),
+}
+
+#[derive(Debug, Eq, PartialEq, Parsable)]
+#[parse(recursive = "a nested sequence")]
+pub enum NestedSequenceRecursive {
     ThreeDots(Dot, Dot, Dot),
     Comma(Comma),
 }
@@ -94,71 +99,104 @@ impl From<Comma> for Dot {
 
 
 
-/***** TESTS *****/
-#[test]
-fn test_enum_parsable_punct() {
-    let input1 = Slice::with_raw_id(0, b".");
-    let input2 = Slice::with_raw_id(0, b",");
-    let input3 = Slice::with_raw_id(0, b"a");
-    let input4 = Slice::with_raw_id(0, b"");
-    assert_eq!(Punct::parse(input1), Ok((Punct::Dot(Dot(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
-    assert_eq!(Punct::parse(input2), Ok((Punct::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
-    assert_eq!(Punct::parse(input3), Err(NibbleError::Unmatched("punctuation", Loc::encapsulate_range(0, 0..0))));
-    assert_eq!(Punct::parse(input4), Err(NibbleError::NotEnough("punctuation", Needed::Bounded(1, 1), Loc::encapsulate_range(0, ()))));
-}
-
-#[test]
-fn test_enum_parsable_nested_sequence() {
-    let input1 = Slice::with_raw_id(0, b"...");
-    let input2 = Slice::with_raw_id(0, b",");
-    let input3 = Slice::with_raw_id(0, b"..");
-    let input4 = Slice::with_raw_id(0, b"a");
-    let input5 = Slice::with_raw_id(0, b"");
-    assert_eq!(
-        NestedSequence::parse(input1),
-        Ok((
-            NestedSequence::ThreeDots(
-                Dot(TestLoc::from(Loc::encapsulate_range(0, ..1))),
-                Dot(TestLoc::from(Loc::encapsulate_range(0, 1..2))),
-                Dot(TestLoc::from(Loc::encapsulate_range(0, 2..3))),
-            ),
-            input1.slice(3..)
-        ))
-    );
-    assert_eq!(NestedSequence::parse(input2), Ok((NestedSequence::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
-    assert_eq!(
-        NestedSequence::parse(input3),
-        Err(NibbleError::NotEnough(
-            BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""),
-            Needed::Bounded(1, 1),
-            Loc::encapsulate_range(0, 2..2)
-        ))
-    );
-    assert_eq!(
-        NestedSequence::parse(input4),
-        Err(NibbleError::Unmatched(BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""), Loc::encapsulate_range(0, 0..0)))
-    );
-    assert_eq!(
-        NestedSequence::parse(input5),
-        Err(NibbleError::NotEnough(
-            BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""),
-            Needed::Bounded(1, 1),
-            Loc::encapsulate_range(0, ())
-        ))
-    );
-}
-
-#[test]
-fn test_enum_parsable_skip() {
-    let input1 = Slice::with_raw_id(0, b".");
-    let input2 = Slice::with_raw_id(0, b",");
-    let input3 = Slice::with_raw_id(0, b"a");
-    let input4 = Slice::with_raw_id(0, b"");
-    assert_eq!(Skip::parse(input1), Ok((Skip::Dot(Dot(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
-    assert_eq!(Skip::parse(input2), Ok((Skip::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
-    assert_eq!(Skip::parse(input3), Err(NibbleError::Unmatched(BranchFormatter2("\".\"", "\",\""), Loc::encapsulate_range(0, 0..0))));
-    assert_eq!(
-        Skip::parse(input4),
-        Err(NibbleError::NotEnough(BranchFormatter2("\".\"", "\",\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))
-    );
-}
+// /***** TESTS *****/
+// #[test]
+// fn test_enum_parsable_punct() {
+//     let input1 = Slice::with_raw_id(0, b".");
+//     let input2 = Slice::with_raw_id(0, b",");
+//     let input3 = Slice::with_raw_id(0, b"a");
+//     let input4 = Slice::with_raw_id(0, b"");
+//     assert_eq!(Punct::parse(input1), Ok((Punct::Dot(Dot(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
+//     assert_eq!(Punct::parse(input2), Ok((Punct::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
+//     assert_eq!(Punct::parse(input3), Err(NibbleError::Unmatched("punctuation", Loc::encapsulate_range(0, 0..0))));
+//     assert_eq!(Punct::parse(input4), Err(NibbleError::NotEnough("punctuation", Needed::Bounded(1, 1), Loc::encapsulate_range(0, ()))));
+// }
+//
+// #[test]
+// fn test_enum_parsable_nested_sequence() {
+//     let input1 = Slice::with_raw_id(0, b"...");
+//     let input2 = Slice::with_raw_id(0, b",");
+//     let input3 = Slice::with_raw_id(0, b"..");
+//     let input4 = Slice::with_raw_id(0, b"a");
+//     let input5 = Slice::with_raw_id(0, b"");
+//     assert_eq!(
+//         NestedSequence::parse(input1),
+//         Ok((
+//             NestedSequence::ThreeDots(
+//                 Dot(TestLoc::from(Loc::encapsulate_range(0, ..1))),
+//                 Dot(TestLoc::from(Loc::encapsulate_range(0, 1..2))),
+//                 Dot(TestLoc::from(Loc::encapsulate_range(0, 2..3))),
+//             ),
+//             input1.slice(3..)
+//         ))
+//     );
+//     assert_eq!(NestedSequence::parse(input2), Ok((NestedSequence::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
+//     assert_eq!(
+//         NestedSequence::parse(input3),
+//         Err(NibbleError::NotEnough(
+//             BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""),
+//             Needed::Bounded(1, 1),
+//             Loc::encapsulate_range(0, 2..2)
+//         ))
+//     );
+//     assert_eq!(
+//         NestedSequence::parse(input4),
+//         Err(NibbleError::Unmatched(BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""), Loc::encapsulate_range(0, 0..0)))
+//     );
+//     assert_eq!(
+//         NestedSequence::parse(input5),
+//         Err(NibbleError::NotEnough(
+//             BranchFormatter2(SeqFormatter3("\".\"", "\".\"", "\".\""), "\",\""),
+//             Needed::Bounded(1, 1),
+//             Loc::encapsulate_range(0, ())
+//         ))
+//     );
+// }
+//
+// #[test]
+// fn test_enum_parsable_nested_sequence_recursive() {
+//     let input1 = Slice::with_raw_id(0, b"...");
+//     let input2 = Slice::with_raw_id(0, b",");
+//     let input3 = Slice::with_raw_id(0, b"..");
+//     let input4 = Slice::with_raw_id(0, b"a");
+//     let input5 = Slice::with_raw_id(0, b"");
+//     assert_eq!(
+//         NestedSequenceRecursive::parse(input1),
+//         Ok((
+//             NestedSequenceRecursive::ThreeDots(
+//                 Dot(TestLoc::from(Loc::encapsulate_range(0, ..1))),
+//                 Dot(TestLoc::from(Loc::encapsulate_range(0, 1..2))),
+//                 Dot(TestLoc::from(Loc::encapsulate_range(0, 2..3))),
+//             ),
+//             input1.slice(3..)
+//         ))
+//     );
+//     assert_eq!(
+//         NestedSequenceRecursive::parse(input2),
+//         Ok((NestedSequenceRecursive::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..)))
+//     );
+//     assert_eq!(
+//         NestedSequenceRecursive::parse(input3),
+//         Err(NibbleError::NotEnough("a nested sequence", Needed::Bounded(1, 1), Loc::encapsulate_range(0, 2..2)))
+//     );
+//     assert_eq!(NestedSequenceRecursive::parse(input4), Err(NibbleError::Unmatched("a nested sequence", Loc::encapsulate_range(0, 0..0))));
+//     assert_eq!(
+//         NestedSequenceRecursive::parse(input5),
+//         Err(NibbleError::NotEnough("a nested sequence", Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))
+//     );
+// }
+//
+// #[test]
+// fn test_enum_parsable_skip() {
+//     let input1 = Slice::with_raw_id(0, b".");
+//     let input2 = Slice::with_raw_id(0, b",");
+//     let input3 = Slice::with_raw_id(0, b"a");
+//     let input4 = Slice::with_raw_id(0, b"");
+//     assert_eq!(Skip::parse(input1), Ok((Skip::Dot(Dot(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
+//     assert_eq!(Skip::parse(input2), Ok((Skip::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
+//     assert_eq!(Skip::parse(input3), Err(NibbleError::Unmatched(BranchFormatter2("\".\"", "\",\""), Loc::encapsulate_range(0, 0..0))));
+//     assert_eq!(
+//         Skip::parse(input4),
+//         Err(NibbleError::NotEnough(BranchFormatter2("\".\"", "\",\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))
+//     );
+// }

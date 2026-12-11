@@ -62,13 +62,17 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
 
             // Generate the branch
             let parse_impl = struct_impl.parse_impl(Some(&var.name));
+            let err_ty = struct_impl.err_ty();
             let err_constr = err.constr(&err_ident, i);
             tokens.extend(quote! {
-                let parser = || { ::std::result::Result::Ok({ #parse_impl }) };
+                let parser = || -> ::std::result::Result<(Self, ::ast_toolkit2::nibble::Slice<::std::primitive::u8>), ::ast_toolkit2::nibble::error::NibbleError<Self::Formatter, #err_ty>> {
+                    ::std::result::Result::Ok({ #parse_impl })
+                };
                 let not_enough_temp = match parser() {
                     ::std::result::Result::Ok(res) => return ::std::result::Result::Ok(res),
                     ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Unmatched(_, _)) => ::std::option::Option::None,
                     ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::NotEnough(_, needed, loc)) => ::std::option::Option::Some((needed, loc)),
+                    #[allow(unreachable_code)]
                     ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Error(err)) => return ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Error(#err_constr)),
                 };
                 if not_enough.is_none() || not_enough_temp.is_some() {
@@ -134,7 +138,8 @@ impl<'f> BranchImpl<'f> {
                 vars: variants,
                 struct_impls: variants
                     .into_iter()
-                    .map(|v| StructImpl::new(recursive, &v.attrs, v.struct_ty, &v.fields))
+                    // NOTE: The StructImpl itself musn't be recursive! Its types are just used as-is.
+                    .map(|v| StructImpl::new(false, &v.attrs, v.struct_ty, &v.fields))
                     .collect::<Result<Vec<StructImpl<'f>>, Error>>()?,
             }))
         } else {

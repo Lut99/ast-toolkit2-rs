@@ -39,12 +39,12 @@ macro_rules! diagnostic_ptr_impl {
         fn as_diag(&self) -> Diag<E> { <T as Diagnostic<E>>::as_diag(self) }
     };
     ('a, $ty:ty) => {
-        impl<'a, T: Diagnostic<E>, E> Diagnostic<E> for $ty {
+        impl<'a, T: ?Sized + Diagnostic<E>, E> Diagnostic<E> for $ty {
             diagnostic_ptr_impl!(__impl);
         }
     };
     ($ty:ty) => {
-        impl<T: Diagnostic<E>, E> Diagnostic<E> for $ty {
+        impl<T: ?Sized + Diagnostic<E>, E> Diagnostic<E> for $ty {
             diagnostic_ptr_impl!(__impl);
         }
     };

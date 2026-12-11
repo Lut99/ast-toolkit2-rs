@@ -13,8 +13,8 @@ use crate::loc::{Loc, Located};
 
 
 /***** HELPERS *****/
-pub trait DiagnosticLocatedError<E>: Diagnostic<E> + Error + Located {}
-impl<T: Diagnostic<E> + Error + Located, E> DiagnosticLocatedError<E> for T {}
+pub trait DiagnosticErrorLocated<E>: Diagnostic<E> + Error + Located {}
+impl<T: Diagnostic<E> + Error + Located, E> DiagnosticErrorLocated<E> for T {}
 
 
 
@@ -30,9 +30,9 @@ impl<T: Diagnostic<E> + Error + Located, E> DiagnosticLocatedError<E> for T {}
 /// debugging.
 ///
 /// # Note
-/// The listed [`DiagnosticLocatedError`] trait is derived for any type for which holds
+/// The listed [`DiagnosticErrorLocated`] trait is derived for any type for which holds
 /// [`Diagnostic`], [`Error`] and [`Located`].
-pub struct DynError<E>(pub Box<dyn 'static + DiagnosticLocatedError<E>>);
+pub struct DynError<E>(pub Box<dyn 'static + DiagnosticErrorLocated<E>>);
 impl<E> DynError<E> {
     /// Constructor for the DynError.
     #[inline(always)]
