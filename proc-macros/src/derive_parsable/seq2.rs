@@ -18,7 +18,7 @@ use super::aux::{ExtraPath, FieldInfo, StructTy, tys};
 /***** HELPERS *****/
 enum ExpectsStringOrFormatter<'f> {
     Expects(&'f Expr),
-    Formatter(tys::SeqFmt<'f>),
+    Formatter(tys::SeqFmt<'static, 'f>),
 }
 
 
@@ -198,7 +198,7 @@ impl<'f> SeqImpl<'f> {
         FmtTyImpl(
             self.expects
                 .map(ExpectsStringOrFormatter::Expects)
-                .unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(self.recursive, self.fields))),
+                .unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(None, self.fields))),
         )
     }
 
@@ -215,7 +215,7 @@ impl<'f> SeqImpl<'f> {
         ExpectsImpl(
             self.expects
                 .map(ExpectsStringOrFormatter::Expects)
-                .unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(self.recursive, self.fields))),
+                .unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(tys::SeqFmt(None, self.fields))),
         )
     }
 

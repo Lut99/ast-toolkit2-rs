@@ -8,7 +8,7 @@
 
 use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
-use syn::{Error, Ident};
+use syn::{Error, Expr, Ident};
 
 use super::attrs::{OuterAttr, StructAttribute as _};
 use super::aux::{VariantInfo, tys};
@@ -17,8 +17,8 @@ use super::struct2::StructImpl;
 
 /***** SUBDIVISIONS *****/
 /// Generates the formatter type for [`TermImpl`].
-pub struct FmtTyImpl<'a, 'f>(tys::BranchFmt<'a, 'f>);
-impl<'a, 'f> ToTokens for FmtTyImpl<'a, 'f> {
+pub struct FmtTyImpl<'a, 'b, 'f>(tys::BranchFmt<'a, 'b, 'f>);
+impl<'a, 'b, 'f> ToTokens for FmtTyImpl<'a, 'b, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.ty().to_tokens(tokens) }
 }
@@ -33,8 +33,8 @@ impl<'a, 'f> ToTokens for ErrTyImpl<'a, 'f> {
 
 
 /// Generates the formatter constructor for [`TermImpl`].
-pub struct ExpectsImpl<'a, 'f>(tys::BranchFmt<'a, 'f>);
-impl<'a, 'f> ToTokens for ExpectsImpl<'a, 'f> {
+pub struct ExpectsImpl<'a, 'b, 'f>(tys::BranchFmt<'a, 'b, 'f>);
+impl<'a, 'b, 'f> ToTokens for ExpectsImpl<'a, 'b, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) { self.0.constr().to_tokens(tokens) }
 }
@@ -61,7 +61,7 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
 
             // Generate the branch
             let parse_impl = struct_impl.parse_impl(Some(&var.name));
-            let err_constr = err.constr(&err_ident, false, i);
+            let err_constr = err.constr(&err_ident, i);
             tokens.extend(quote! {
                 let parser = || { ::std::result::Result::Ok({ #parse_impl }) };
                 let not_enough_temp = match parser() {
@@ -103,6 +103,8 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
 pub struct BranchImpl<'f> {
     /// Whether or not this impl is recursive.
     recursive: bool,
+    /// Whether or not this impl has an expects-string.
+    expects: Option<&'f Expr>,
     /// The list of variants to process.
     vars: &'f [VariantInfo],
     /// A `StructImpl` per variant.
@@ -121,8 +123,10 @@ impl<'f> BranchImpl<'f> {
     #[inline]
     pub fn new(recursive: bool, attrs: &'f [OuterAttr], variants: &'f [VariantInfo]) -> Result<Option<Self>, Error> {
         if OuterAttr::has_as(attrs).is_none() && OuterAttr::has_try_as(attrs).is_none() {
+            let expects = OuterAttr::has_expects(attrs);
             Ok(Some(Self {
                 recursive,
+                expects,
                 vars: variants,
                 struct_impls: variants
                     .into_iter()
@@ -139,9 +143,9 @@ impl<'f> BranchImpl<'f> {
 impl<'f> BranchImpl<'f> {
     /// Generates the type of the formatter for this BranchImpl.
     #[inline(always)]
-    pub fn fmt_ty(&self) -> FmtTyImpl<'_, 'f> {
+    pub fn fmt_ty(&self) -> FmtTyImpl<'f, '_, 'f> {
         FmtTyImpl(tys::BranchFmt(
-            self.recursive,
+            self.expects,
             self.vars.into_iter().zip(self.struct_impls.iter()).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
         ))
     }
@@ -160,9 +164,9 @@ impl<'f> BranchImpl<'f> {
 impl<'f> BranchImpl<'f> {
     /// Generates the `expects()`-impl for this BranchImpl.
     #[inline(always)]
-    pub fn expects_impl(&self) -> ExpectsImpl<'_, 'f> {
+    pub fn expects_impl(&self) -> ExpectsImpl<'f, '_, 'f> {
         ExpectsImpl(tys::BranchFmt(
-            self.recursive,
+            self.expects,
             self.vars.into_iter().zip(self.struct_impls.iter()).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
         ))
     }

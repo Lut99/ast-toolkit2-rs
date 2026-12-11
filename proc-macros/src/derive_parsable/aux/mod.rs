@@ -6,7 +6,9 @@
 //
 
 // Modules
+mod branch_finder;
 mod info;
+mod tuple_splitter;
 pub mod tys;
 mod utils;
 

@@ -18,6 +18,7 @@ use super::term2::TermImpl;
 
 /***** SUBDIVISIONS *****/
 /// Generates the formatter type for [`TermImpl`].
+#[derive(Clone)]
 pub struct FmtTyImpl<'a, 'f>(&'a StructImpl<'f>);
 impl<'a, 'f> ToTokens for FmtTyImpl<'a, 'f> {
     #[inline]
@@ -31,6 +32,7 @@ impl<'a, 'f> ToTokens for FmtTyImpl<'a, 'f> {
 }
 
 /// Generates the error type for [`TermImpl`].
+#[derive(Clone)]
 pub struct ErrTyImpl<'a, 'f>(&'a StructImpl<'f>);
 impl<'a, 'f> ToTokens for ErrTyImpl<'a, 'f> {
     #[inline]
@@ -46,6 +48,7 @@ impl<'a, 'f> ToTokens for ErrTyImpl<'a, 'f> {
 
 
 /// Generates the formatter constructor for [`TermImpl`].
+#[derive(Clone)]
 pub struct ExpectsImpl<'a, 'f>(&'a StructImpl<'f>);
 impl<'a, 'f> ToTokens for ExpectsImpl<'a, 'f> {
     #[inline(always)]
