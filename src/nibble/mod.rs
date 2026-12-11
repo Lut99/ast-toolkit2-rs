@@ -88,5 +88,5 @@ pub trait Parsable<E>: Sized {
     /// # Errors
     /// This function returns with a [`NibbleError`] if the input was somehow not `self`. The
     /// specific variant relates to what extend this was the case.
-    fn parse(input: Slice<E>) -> Result<(Self, Slice<E>), NibbleError<Self::Formatter, Self::Error>>;
+    fn parse(input: Slice<'_, E>) -> Result<(Self, Slice<'_, E>), NibbleError<Self::Formatter, Self::Error>>;
 }
