@@ -26,6 +26,14 @@ pub enum NestedSequence {
     Comma(Comma),
 }
 
+#[derive(Debug, Eq, PartialEq, Parsable)]
+pub enum Skip {
+    Dot(Dot),
+    #[parse(skip)]
+    String(String),
+    Comma(Comma),
+}
+
 
 
 #[derive(Debug, Eq, PartialEq)]
@@ -137,5 +145,20 @@ fn test_enum_parsable_nested_sequence() {
             Needed::Bounded(1, 1),
             Loc::encapsulate_range(0, ())
         ))
+    );
+}
+
+#[test]
+fn test_enum_parsable_skip() {
+    let input1 = Slice::with_raw_id(0, b".");
+    let input2 = Slice::with_raw_id(0, b",");
+    let input3 = Slice::with_raw_id(0, b"a");
+    let input4 = Slice::with_raw_id(0, b"");
+    assert_eq!(Skip::parse(input1), Ok((Skip::Dot(Dot(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
+    assert_eq!(Skip::parse(input2), Ok((Skip::Comma(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1)))), input2.slice(1..))));
+    assert_eq!(Skip::parse(input3), Err(NibbleError::Unmatched(BranchFormatter2("\".\"", "\",\""), Loc::encapsulate_range(0, 0..0))));
+    assert_eq!(
+        Skip::parse(input4),
+        Err(NibbleError::NotEnough(BranchFormatter2("\".\"", "\",\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))
     );
 }

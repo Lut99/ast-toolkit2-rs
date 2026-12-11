@@ -53,7 +53,8 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
             self.0.vars.into_iter().zip(&self.0.struct_impls).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
         );
         let err_ident = Ident::new("err", Span::call_site());
-        for (i, (var, struct_impl)) in self.0.vars.into_iter().zip(&self.0.struct_impls).enumerate() {
+        let mut i: usize = 0;
+        for (var, struct_impl) in self.0.vars.into_iter().zip(&self.0.struct_impls) {
             // Skip is much easier here
             if var.skip {
                 continue;
@@ -74,6 +75,9 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
                     not_enough = not_enough_temp;
                 }
             });
+
+            // Keep track of the number of non-skipped branches
+            i += 1;
         }
 
         // When finished and none matched, do the final error
