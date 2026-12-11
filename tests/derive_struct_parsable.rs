@@ -59,6 +59,9 @@ struct Cut {
 }
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
+struct Long(Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot);
+
+#[derive(Debug, Eq, PartialEq, Parsable)]
 #[parse(as = Dot)]
 struct Empty;
 impl From<Dot> for Empty {
@@ -124,7 +127,7 @@ impl From<Dot> for Comma {
     fn from(value: Dot) -> Self { Self(value.0) }
 }
 
-#[derive(Debug, Eq, PartialEq, Parsable)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Parsable)]
 #[node(term = ".")]
 struct Dot(TestLoc);
 impl From<Comma> for Dot {
@@ -305,6 +308,48 @@ fn test_struct_parsable_seq_cut() {
     assert_eq!(
         Cut::parse(input1),
         Err(NibbleError::Error(Error2::Parser2(CutError(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2))))))
+    );
+}
+
+#[test]
+fn test_struct_parsable_seq_long() {
+    let input1 = Slice::with_raw_id(0, b".................");
+    let input2 = Slice::with_raw_id(0, b"................");
+    let dots: Vec<Dot> = (0..17).into_iter().map(|i| Dot(Loc::encapsulate_range(0, i..i + 1).into())).collect();
+    assert_eq!(
+        Long::parse(input1),
+        Ok((
+            Long(
+                dots[0], dots[1], dots[2], dots[3], dots[4], dots[5], dots[6], dots[7], dots[8], dots[9], dots[10], dots[11], dots[12], dots[13],
+                dots[14], dots[15], dots[16]
+            ),
+            input1.slice(17..)
+        ))
+    );
+    assert_eq!(
+        Long::parse(input2),
+        Err(NibbleError::NotEnough(
+            SeqFormatter16(
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                "\".\"",
+                SeqFormatter2("\".\"", "\".\"")
+            ),
+            Needed::Bounded(1, 1),
+            Loc::encapsulate_range(0, 16..16),
+        ))
     );
 }
 

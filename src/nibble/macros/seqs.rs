@@ -16,7 +16,7 @@ use crate::loc::{Loc, Located};
 /***** LIBRARY *****/
 macro_rules! seq_fmt_impl {
     /* Impl */
-    (__impl($no:literal $(, $rem:literal)+)($($prev:literal),*)) => {
+    (__impl($no:literal $(, $rem:literal)*)($($prev:literal),*)) => {
         // Do everything first
         ::paste::paste! {
             #[doc = concat!("Defines a formatter for a sequence of ", stringify!($no), " parsers.")]
@@ -47,12 +47,12 @@ macro_rules! seq_fmt_impl {
         // Then do one level less
         seq_fmt_impl!(__impl($($rem),*)($($prev,)* $no));
     };
-    (__impl($last:literal)($($prev:literal),*)) => {};
+    (__impl()($($prev:literal),*)) => {};
 
 
     /* Public interface */
-    ($($i:literal),* $(,)?) => {
-        seq_fmt_impl!(__impl($($i),*)());
+    ($fi:literal $(, $i:literal)* $(,)?) => {
+        seq_fmt_impl!(__impl($($i),*)($fi));
     };
 }
 seq_fmt_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
@@ -61,7 +61,7 @@ seq_fmt_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
 
 macro_rules! branch_fmt_impl {
     /* Impl */
-    (__impl($no:literal $(, $rem:literal)+)($($prev:literal),*)) => {
+    (__impl($no:literal $(, $rem:literal)*)($($prev:literal),*)) => {
         // Do everything first
         ::paste::paste! {
             #[doc = concat!("Defines a formatter for a branch of ", stringify!($no), " parsers.")]
@@ -92,12 +92,12 @@ macro_rules! branch_fmt_impl {
         // Then do one level less
         branch_fmt_impl!(__impl($($rem),*)($($prev,)* $no));
     };
-    (__impl($last:literal)($($prev:literal),*)) => {};
+    (__impl()($($prev:literal),*)) => {};
 
 
     /* Public interface */
-    ($($i:literal),* $(,)?) => {
-        branch_fmt_impl!(__impl($($i),*)());
+    ($fi:literal $(, $i:literal)* $(,)?) => {
+        branch_fmt_impl!(__impl($($i),*)($fi));
     };
 }
 branch_fmt_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
@@ -106,7 +106,7 @@ branch_fmt_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
 
 macro_rules! error_impl {
     /* Impl */
-    (__impl($no:literal $(, $rem:literal)+)($($prev:literal),*)) => {
+    (__impl($no:literal $(, $rem:literal)*)($($prev:literal),*)) => {
         // Do everything first
         ::paste::paste! {
             #[doc = concat!("Defines an error for parsing a sequence or branch of ", stringify!($no), " parsers.")]
@@ -162,12 +162,12 @@ macro_rules! error_impl {
         // Then do one level less
         error_impl!(__impl($($rem),*)($($prev,)* $no));
     };
-    (__impl($last:literal)($($prev:literal),*)) => {};
+    (__impl()($($prev:literal),*)) => {};
 
 
     /* Public interface */
-    ($($i:literal),* $(,)?) => {
-        error_impl!(__impl($($i),*)());
+    ($fi:literal $(, $i:literal)* $(,)?) => {
+        error_impl!(__impl($($i),*)($fi));
     };
 }
 error_impl!(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
