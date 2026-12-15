@@ -9,6 +9,8 @@
 pub mod atleast;
 mod boxed;
 pub mod option;
+pub mod tests;
+pub mod tuples;
 pub mod vec;
 
 // Exports

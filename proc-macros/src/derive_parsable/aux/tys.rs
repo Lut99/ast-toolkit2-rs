@@ -67,8 +67,8 @@ impl<'a, 'f> SeqFmt<'a, 'f> {
         } else {
             ExpectedTyOrTupleSplitter::TupleSplitter(TupleSplitter::chevrons(
                 &|i| {
-                    let ident = Ident::new(&format!("SeqFormatter{i}"), Span::call_site());
-                    quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
+                    let ident = Ident::new(&format!("Formatter{i}"), Span::call_site());
+                    quote! { ::ast_toolkit2::nibble::parsers::tuples::#ident }
                 },
                 self.1.into_iter().filter(|f| !f.skip).map(|f| {
                     let ty = f.parsed_ty();
@@ -87,8 +87,8 @@ impl<'a, 'f> SeqFmt<'a, 'f> {
         } else {
             ExpectedInstOrTupleSplitter::TupleSplitter(TupleSplitter::parens(
                 &|i| {
-                    let ident = Ident::new(&format!("SeqFormatter{i}"), Span::call_site());
-                    quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
+                    let ident = Ident::new(&format!("Formatter{i}"), Span::call_site());
+                    quote! { ::ast_toolkit2::nibble::parsers::tuples::#ident }
                 },
                 self.1.into_iter().filter(|f| !f.skip).map(|f| {
                     let ty = f.parsed_ty();
@@ -158,7 +158,7 @@ impl<'f> SeqErr<'f> {
         TupleSplitter::chevrons(
             &|i| {
                 let ident = Ident::new(&format!("Error{i}"), Span::call_site());
-                quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
+                quote! { ::ast_toolkit2::nibble::parsers::tuples::#ident }
             },
             self.1.into_iter().filter(|f| !f.skip).map(|f| {
                 if self.0 {
@@ -227,7 +227,7 @@ impl<'f> SeqErr<'f> {
             self.1.into_iter().filter(|f| !f.skip).count(),
             |i| {
                 let ident = Ident::new(&format!("Error{i}"), Span::call_site());
-                quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
+                quote! { ::ast_toolkit2::nibble::parsers::tuples::#ident }
             },
             |i| Ident::new(&format!("Parser{i}"), Span::call_site()),
             inner,
@@ -249,7 +249,7 @@ impl<'a, 'f> BranchErr<'a, 'f> {
         TupleSplitter::chevrons(
             &|i| {
                 let ident = Ident::new(&format!("Error{i}"), Span::call_site());
-                quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
+                quote! { ::ast_toolkit2::nibble::parsers::tuples::#ident }
             },
             self.1.iter().map(|s| {
                 if self.0 {
@@ -277,7 +277,7 @@ impl<'a, 'f> BranchErr<'a, 'f> {
             self.1.len(),
             |i| {
                 let ident = Ident::new(&format!("Error{i}"), Span::call_site());
-                quote! { ::ast_toolkit2::nibble::macros::seqs::#ident }
+                quote! { ::ast_toolkit2::nibble::parsers::tuples::#ident }
             },
             |i| Ident::new(&format!("Parser{i}"), Span::call_site()),
             if self.0 {
@@ -329,61 +329,62 @@ mod tests {
         // TODO make this nicer than a string comp one day
         assert_eq!(
             SeqErr(false, &fields).ty().into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 < < u0 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> \
-             :: Error , < u1 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u2 as :: ast_toolkit2 :: nibble \
-             :: Parsable < :: std :: primitive :: u8 >> :: Error , < u3 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u4 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u5 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u6 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u7 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u8 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u9 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u10 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u11 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u12 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u13 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u14 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , :: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 < < u15 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u16 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u17 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u18 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u19 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u20 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u21 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u22 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u23 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u24 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u25 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u26 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u27 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u28 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u29 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , :: ast_toolkit2 :: nibble \
-             :: macros :: seqs :: Error16 < < u30 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u31 as :: \
-             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u32 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
-             :: primitive :: u8 >> :: Error , < u33 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u34 as :: \
-             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u35 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
-             :: primitive :: u8 >> :: Error , < u36 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u37 as :: \
-             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u38 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
-             :: primitive :: u8 >> :: Error , < u39 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u40 as :: \
-             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u41 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
-             :: primitive :: u8 >> :: Error , < u42 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u43 as :: \
-             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u44 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
-             :: primitive :: u8 >> :: Error , :: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 < < u45 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u46 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u47 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u48 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u49 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u50 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u51 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u52 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u53 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u54 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u55 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u56 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u57 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u58 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u59 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , :: ast_toolkit2 :: nibble :: macros \
-             :: seqs :: Error4 < < u60 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u61 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u62 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u63 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error > > > > >"
+            ":: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 < < u0 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 \
+             >> :: Error , < u1 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u2 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u3 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 \
+             >> :: Error , < u4 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u5 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u6 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 \
+             >> :: Error , < u7 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u8 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u9 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 \
+             >> :: Error , < u10 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u11 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u12 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: \
+             u8 >> :: Error , < u13 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u14 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , :: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 < < u15 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u16 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u17 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u18 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u19 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u20 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u21 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u22 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u23 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u24 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u25 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u26 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u27 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u28 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u29 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , :: \
+             ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 < < u30 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> \
+             :: Error , < u31 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u32 as :: ast_toolkit2 :: nibble \
+             :: Parsable < :: std :: primitive :: u8 >> :: Error , < u33 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
+             Error , < u34 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u35 as :: ast_toolkit2 :: nibble :: \
+             Parsable < :: std :: primitive :: u8 >> :: Error , < u36 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
+             Error , < u37 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u38 as :: ast_toolkit2 :: nibble :: \
+             Parsable < :: std :: primitive :: u8 >> :: Error , < u39 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
+             Error , < u40 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u41 as :: ast_toolkit2 :: nibble :: \
+             Parsable < :: std :: primitive :: u8 >> :: Error , < u42 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
+             Error , < u43 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u44 as :: ast_toolkit2 :: nibble :: \
+             Parsable < :: std :: primitive :: u8 >> :: Error , :: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 < < u45 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u46 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u47 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u48 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u49 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u50 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u51 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u52 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u53 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u54 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u55 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u56 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u57 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u58 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u59 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , :: \
+             ast_toolkit2 :: nibble :: parsers :: tuples :: Error4 < < u60 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> \
+             :: Error , < u61 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u62 as :: ast_toolkit2 :: nibble \
+             :: Parsable < :: std :: primitive :: u8 >> :: Error , < u63 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
+             Error > > > > >"
         );
         assert_eq!(
             SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, false, 16).into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 :: Parser2 \
-             (err))"
+            ":: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 :: \
+             Parser2 (err))"
         );
         assert_eq!(
             SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, false, 33).into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 :: Parser16 \
-             (:: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 :: Parser4 (err)))"
+            ":: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 :: \
+             Parser16 (:: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 :: Parser4 (err)))"
         );
 
 
@@ -413,33 +414,33 @@ mod tests {
 
         assert_eq!(
             SeqErr(false, &fields).ty().into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 < < u0 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> \
-             :: Error , < u1 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u2 as :: ast_toolkit2 :: nibble \
-             :: Parsable < :: std :: primitive :: u8 >> :: Error , < u3 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u4 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u5 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u6 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u7 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u8 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u9 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u10 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u11 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , < u12 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: \
-             Error , < u13 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u14 as :: ast_toolkit2 :: nibble :: \
-             Parsable < :: std :: primitive :: u8 >> :: Error , :: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 < < u15 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u16 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u17 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u18 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u19 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u20 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u21 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u22 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u23 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u24 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u25 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u26 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u27 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u28 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive \
-             :: u8 >> :: Error , < u29 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u30 as :: ast_toolkit2 \
-             :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error > >"
+            ":: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 < < u0 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 \
+             >> :: Error , < u1 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u2 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u3 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 \
+             >> :: Error , < u4 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u5 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u6 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 \
+             >> :: Error , < u7 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u8 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u9 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 \
+             >> :: Error , < u10 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u11 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u12 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: \
+             u8 >> :: Error , < u13 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u14 as :: ast_toolkit2 :: \
+             nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , :: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 < < u15 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u16 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u17 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u18 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u19 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u20 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u21 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u22 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u23 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u24 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u25 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u26 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u27 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u28 as :: ast_toolkit2 :: nibble :: Parsable < :: std \
+             :: primitive :: u8 >> :: Error , < u29 as :: ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error , < u30 as :: \
+             ast_toolkit2 :: nibble :: Parsable < :: std :: primitive :: u8 >> :: Error > >"
         );
         assert_eq!(
             SeqErr(false, &fields).constr(&Ident::new("err", Span::call_site()), false, false, 30).into_token_stream().to_string(),
-            ":: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: macros :: seqs :: Error16 :: Parser16 \
-             (err))"
+            ":: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 :: Parser16 (:: ast_toolkit2 :: nibble :: parsers :: tuples :: Error16 :: \
+             Parser16 (err))"
         );
     }
 }

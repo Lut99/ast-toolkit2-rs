@@ -8,8 +8,8 @@
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::loc::test::TestLoc;
 use ast_toolkit2::nibble::error::{Needed, ParseError};
-use ast_toolkit2::nibble::macros::seqs::*;
 use ast_toolkit2::nibble::macros::{CutError, TermFormatter};
+use ast_toolkit2::nibble::parsers::tuples::*;
 use ast_toolkit2::nibble::{NibbleError, Parsable, Slice};
 
 
@@ -196,9 +196,9 @@ fn test_struct_parsable_seq() {
     );
     assert_eq!(
         LitIntDot::parse(input3),
-        Err(NibbleError::NotEnough(SeqFormatter2("an unsigned integer", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 2..2)))
+        Err(NibbleError::NotEnough(Formatter2("an unsigned integer", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 2..2)))
     );
-    assert_eq!(LitIntDot::parse(input4), Err(NibbleError::Unmatched(SeqFormatter2("an unsigned integer", "\".\""), Loc::encapsulate_range(0, ()))));
+    assert_eq!(LitIntDot::parse(input4), Err(NibbleError::Unmatched(Formatter2("an unsigned integer", "\".\""), Loc::encapsulate_range(0, ()))));
     assert_eq!(
         LitIntDot::parse(input5),
         Err(NibbleError::Error(Error2::Parser1(ParseError(
@@ -209,7 +209,7 @@ fn test_struct_parsable_seq() {
     );
     assert_eq!(
         LitIntDot::parse(input6),
-        Err(NibbleError::NotEnough(SeqFormatter2("an unsigned integer", "\".\""), Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
+        Err(NibbleError::NotEnough(Formatter2("an unsigned integer", "\".\""), Needed::AtLeast(1), Loc::encapsulate_range(0, ())))
     );
 }
 
@@ -225,13 +225,10 @@ fn test_struct_parsable_seq_tuple() {
     );
     assert_eq!(
         Tuple::parse(input2),
-        Err(NibbleError::NotEnough(SeqFormatter2("\",\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 1..1)))
+        Err(NibbleError::NotEnough(Formatter2("\",\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 1..1)))
     );
-    assert_eq!(Tuple::parse(input3), Err(NibbleError::Unmatched(SeqFormatter2("\",\"", "\".\""), Loc::encapsulate_range(0, ..1))));
-    assert_eq!(
-        Tuple::parse(input4),
-        Err(NibbleError::NotEnough(SeqFormatter2("\",\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ())))
-    );
+    assert_eq!(Tuple::parse(input3), Err(NibbleError::Unmatched(Formatter2("\",\"", "\".\""), Loc::encapsulate_range(0, ..1))));
+    assert_eq!(Tuple::parse(input4), Err(NibbleError::NotEnough(Formatter2("\",\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, ()))));
 }
 
 #[test]
@@ -293,12 +290,12 @@ fn test_struct_parsable_seq_skip() {
     );
     assert_eq!(
         SkipLong::parse(input2),
-        Err(NibbleError::NotEnough(SeqFormatter2("\".\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 1..1)))
+        Err(NibbleError::NotEnough(Formatter2("\".\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 1..1)))
     );
-    assert_eq!(SkipLong::parse(input3), Err(NibbleError::Unmatched(SeqFormatter2("\".\"", "\".\""), Loc::encapsulate_range(0, ..1))));
+    assert_eq!(SkipLong::parse(input3), Err(NibbleError::Unmatched(Formatter2("\".\"", "\".\""), Loc::encapsulate_range(0, ..1))));
     assert_eq!(
         SkipLong::parse(input4),
-        Err(NibbleError::NotEnough(SeqFormatter2("\".\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 0..0)))
+        Err(NibbleError::NotEnough(Formatter2("\".\"", "\".\""), Needed::Bounded(1, 1), Loc::encapsulate_range(0, 0..0)))
     );
 }
 
@@ -329,7 +326,7 @@ fn test_struct_parsable_seq_long() {
     assert_eq!(
         Long::parse(input2),
         Err(NibbleError::NotEnough(
-            SeqFormatter16(
+            Formatter16(
                 "\".\"",
                 "\".\"",
                 "\".\"",
@@ -345,7 +342,7 @@ fn test_struct_parsable_seq_long() {
                 "\".\"",
                 "\".\"",
                 "\".\"",
-                SeqFormatter2("\".\"", "\".\"")
+                Formatter2("\".\"", "\".\"")
             ),
             Needed::Bounded(1, 1),
             Loc::encapsulate_range(0, 16..16),
@@ -396,8 +393,8 @@ fn test_struct_parsable_gens() {
         Punct::<Dot>::parse(input1),
         Ok((Punct(Dot(TestLoc::from(Loc::encapsulate_range(0, ..1))), Dot(TestLoc::from(Loc::encapsulate_range(0, 1..2)))), input1.slice(2..)))
     );
-    assert_eq!(Punct::<Dot>::parse(input2), Err(NibbleError::Unmatched(SeqFormatter2("\".\"", "\".\""), Loc::encapsulate_range(0, ..1))));
-    assert_eq!(Punct::<Comma>::parse(input1), Err(NibbleError::Unmatched(SeqFormatter2("\",\"", "\".\""), Loc::encapsulate_range(0, ..1))));
+    assert_eq!(Punct::<Dot>::parse(input2), Err(NibbleError::Unmatched(Formatter2("\".\"", "\".\""), Loc::encapsulate_range(0, ..1))));
+    assert_eq!(Punct::<Comma>::parse(input1), Err(NibbleError::Unmatched(Formatter2("\",\"", "\".\""), Loc::encapsulate_range(0, ..1))));
     assert_eq!(
         Punct::<Comma>::parse(input2),
         Ok((Punct(Comma(TestLoc::from(Loc::encapsulate_range(0, ..1))), Dot(TestLoc::from(Loc::encapsulate_range(0, 1..2)))), input1.slice(2..)))
