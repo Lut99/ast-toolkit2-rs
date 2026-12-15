@@ -2,7 +2,8 @@
 //    by Lut99
 //
 //  Description:
-//!   Defines compatability with nibble traits.
+//!   Provides auxillary types for the [`Parsable`] implementation on
+//!   [`Punctuated`].
 //
 
 use std::error::Error;

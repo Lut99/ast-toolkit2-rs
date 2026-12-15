@@ -14,6 +14,8 @@ pub mod diag;
 pub mod loc;
 #[cfg(feature = "nibble")]
 pub mod nibble;
+#[cfg(feature = "nonempty")]
+pub mod nonempty;
 #[cfg(feature = "print")]
 pub mod print;
 #[cfg(feature = "punct")]

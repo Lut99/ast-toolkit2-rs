@@ -555,7 +555,7 @@ impl<V, P> Punctuated<V, P> {
     /// # Optimization
     /// Note that, for safety reasons, this draining is less optimized than that of the standard
     /// library's [`Vec`](Vec::drain()). In particular, this function will ensure that the list is
-    /// already updated _before_ the iterator is returned, meaning it does not depent on the
+    /// already updated _before_ the iterator is returned, meaning it does not depend on the
     /// original vector anymore.
     ///
     /// As such, if you're not interested in the results, consider using
@@ -566,10 +566,9 @@ impl<V, P> Punctuated<V, P> {
     ///   list.
     ///
     /// # Returns
-    /// A [`DoubleEndedIterator`] yielding removed elements. Note that, for efficiency purposes,
-    /// this has a mutable claim on `self`.
+    /// A [`DoubleEndedIterator`] yielding removed elements.
     #[inline]
-    pub fn drain<'s>(&'s mut self, range: impl RangeBounds<usize>) -> Drain<V, P> {
+    pub fn drain(&mut self, range: impl RangeBounds<usize>) -> Drain<V, P> {
         // Step 1: Resolve the range to a concrete one of start- and stop indices
         let data_len: usize = self.data.len();
         let (start, end): (usize, usize) = resolve_range(range, data_len);

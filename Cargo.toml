@@ -78,6 +78,7 @@ diag = ["loc", "ast-toolkit2-proc-macros/diag", "dep:console", "dep:unicode-segm
 # init = []
 loc = ["ast-toolkit2-proc-macros/loc"]
 nibble = ["dep:paste", "ast-toolkit2-proc-macros/nibble", "diag", "loc"]
+nonempty = ["ast-toolkit2-decl-macros/nonempty"]
 print = ["ast-toolkit2-decl-macros/print"]
 punct = ["ast-toolkit2-decl-macros/punct"]
 sources = ["loc", "dep:hashbrown", "dep:polonius-the-crab"]

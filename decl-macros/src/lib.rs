@@ -7,6 +7,8 @@
 //
 
 // Modules
+#[cfg(feature = "nonempty")]
+mod nonempty;
 #[cfg(feature = "print")]
 mod print;
 #[cfg(feature = "punct")]
