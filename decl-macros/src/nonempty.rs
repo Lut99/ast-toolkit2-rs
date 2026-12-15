@@ -36,13 +36,13 @@
 macro_rules! nonempty {
     /* Private helper */
     // Counts the remaining elements
-    [__count($i:expr $(,$rem:expr)*)] => { 1 + ::ast_toolkit2::nonempty::nonempty!(__count($($rem),*)) };
+    [__count($i:expr $(,$rem:expr)*)] => { 1 + $crate::nonempty!(__count($($rem),*)) };
     [__count()] => { 0 };
 
     /* Public interface */
     [$first:expr $(, $next:expr)* $(,)?] => {
         {
-            let mut res = ::ast_toolkit2::nonempty::NonEmpty::with_capacity(::ast_toolkit2::nonempty::nonempty!(__count($($next),*)), $first);
+            let mut res = ::ast_toolkit2::nonempty::NonEmpty::with_capacity($crate::nonempty!(__count($($next),*)), $first);
             $(::ast_toolkit2::nonempty::NonEmpty::push(&mut res, $next);)*
             res
         }

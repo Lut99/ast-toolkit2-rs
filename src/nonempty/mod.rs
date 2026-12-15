@@ -26,6 +26,20 @@ use std::slice::SliceIndex;
 pub use ast_toolkit2_decl_macros::nonempty;
 
 
+/***** TYPE ALIASES *****/
+/// Iterator for visiting each element read-only.
+pub type Iter<'a, T> = std::slice::Iter<'a, T>;
+/// Iterator for visiting each element mutably.
+pub type IterMut<'a, T> = std::slice::IterMut<'a, T>;
+/// Iterator for visiting each element by ownership.
+pub type IntoIter<T> = std::vec::IntoIter<T>;
+/// Iterator returned by [`NonEmpty::drain()`].
+pub type Drain<'a, T> = std::vec::Drain<'a, T>;
+
+
+
+
+
 /***** LIBRARY *****/
 /// A [`Vec`]-like type that forces there to always be at least one element.
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
@@ -204,7 +218,7 @@ impl<T> NonEmpty<T> {
     /// consumed. See [`Vec::drain()`] for more information.
     #[inline]
     #[track_caller]
-    pub fn drain(&mut self, range: impl Debug + RangeBounds<usize>) -> std::vec::Drain<'_, T> {
+    pub fn drain(&mut self, range: impl Debug + RangeBounds<usize>) -> Drain<'_, T> {
         // Check the range bounds
         let leaves_one_element: bool = match (range.start_bound(), range.end_bound()) {
             // Draining cases
@@ -270,10 +284,10 @@ impl<T> NonEmpty<T> {
     /// # Returns
     /// The first element.
     #[inline]
-    pub fn first(&self) -> &T {
+    pub const fn first(&self) -> &T {
         // SAFETY: The NonEmpty ensures that there is always at least one element, and
         // therefore, there is always a first one.
-        unsafe { self.0.first().unwrap_unchecked() }
+        unsafe { self.0.as_slice().first().unwrap_unchecked() }
     }
 
     /// Provides mutable access to the first element in the NonEmpty.
@@ -283,10 +297,10 @@ impl<T> NonEmpty<T> {
     /// # Returns
     /// The first element.
     #[inline]
-    pub fn first_mut(&mut self) -> &mut T {
+    pub const fn first_mut(&mut self) -> &mut T {
         // SAFETY: The NonEmpty ensures that there is always at least one element, and
         // therefore, there is always a first one.
-        unsafe { self.0.first_mut().unwrap_unchecked() }
+        unsafe { self.0.as_mut_slice().first_mut().unwrap_unchecked() }
     }
 
 
@@ -303,17 +317,17 @@ impl<T> NonEmpty<T> {
 
     /// Provides read-only access to the element(s) at the given position.
     ///
-    /// # Arguments
-    /// - `index`: The zero-indexed position(s) of the element(s) to get access to.
-    ///
-    /// # Returns
-    /// The element.
-    ///
     /// # Safety
     /// `index` must be within range of the NonEmpty.
     ///
     /// Note that an index of `0` is **always** within range, since there is always at least one
     /// element. See [`NonEmpty::first()`] for a function that does this unsafely for you.
+    ///
+    /// # Arguments
+    /// - `index`: The zero-indexed position(s) of the element(s) to get access to.
+    ///
+    /// # Returns
+    /// The element.
     #[inline(always)]
     pub unsafe fn get_unchecked<I: SliceIndex<[T]>>(&self, index: I) -> &I::Output { unsafe { self.0.get_unchecked(index) } }
 
@@ -329,17 +343,17 @@ impl<T> NonEmpty<T> {
 
     /// Provides mutable access to the element(s) at the given position.
     ///
-    /// # Arguments
-    /// - `index`: The zero-indexed position(s) of the element(s) to get access to.
-    ///
-    /// # Returns
-    /// The element.
-    ///
     /// # Safety
     /// `index` must be within range of the NonEmpty.
     ///
     /// Note that an index of `0` is **always** within range, since there is always at least one
     /// element. See [`NonEmpty::first_mut()`] for a function that does this unsafely for you.
+    ///
+    /// # Arguments
+    /// - `index`: The zero-indexed position(s) of the element(s) to get access to.
+    ///
+    /// # Returns
+    /// The element.
     #[inline(always)]
     pub unsafe fn get_unchecked_mut<I: SliceIndex<[T]>>(&mut self, index: I) -> &mut I::Output { unsafe { self.0.get_unchecked_mut(index) } }
 
@@ -352,10 +366,10 @@ impl<T> NonEmpty<T> {
     /// # Returns
     /// The last element.
     #[inline]
-    pub fn last(&self) -> &T {
+    pub const fn last(&self) -> &T {
         // SAFETY: The NonEmpty ensures that there is always at least one element, and
         // therefore, there is always a last one.
-        unsafe { self.0.last().unwrap_unchecked() }
+        unsafe { self.0.as_slice().last().unwrap_unchecked() }
     }
 
     /// Provides mutable access to the last element in the NonEmpty.
@@ -365,10 +379,10 @@ impl<T> NonEmpty<T> {
     /// # Returns
     /// The last element.
     #[inline]
-    pub fn last_mut(&mut self) -> &mut T {
+    pub const fn last_mut(&mut self) -> &mut T {
         // SAFETY: The NonEmpty ensures that there is always at least one element, and
         // therefore, there is always a last one.
-        unsafe { self.0.last_mut().unwrap_unchecked() }
+        unsafe { self.0.as_mut_slice().last_mut().unwrap_unchecked() }
     }
 
 
@@ -388,9 +402,12 @@ impl<T> NonEmpty<T> {
     #[inline(always)]
     pub const fn len(&self) -> usize { self.0.len() }
 
-    /// Returns whether  there are any elements in the NonEmpty.
+    /// Returns whether this list contains anything.
+    ///
+    /// # Returns
+    /// False, always, since this cannot be empty.
     #[inline(always)]
-    pub const fn is_empty(&self) -> bool { self.0.is_empty() }
+    pub const fn is_empty(&self) -> bool { false }
 }
 
 // Ops
@@ -423,21 +440,21 @@ impl<T> NonEmpty<T> {
 }
 impl<'a, T> IntoIterator for &'a NonEmpty<T> {
     type Item = &'a T;
-    type IntoIter = std::slice::Iter<'a, T>;
+    type IntoIter = Iter<'a, T>;
 
     #[inline(always)]
     fn into_iter(self) -> Self::IntoIter { self.0.iter() }
 }
 impl<'a, T> IntoIterator for &'a mut NonEmpty<T> {
     type Item = &'a mut T;
-    type IntoIter = std::slice::IterMut<'a, T>;
+    type IntoIter = IterMut<'a, T>;
 
     #[inline(always)]
     fn into_iter(self) -> Self::IntoIter { self.0.iter_mut() }
 }
 impl<T> IntoIterator for NonEmpty<T> {
     type Item = T;
-    type IntoIter = std::vec::IntoIter<T>;
+    type IntoIter = IntoIter<T>;
 
     #[inline(always)]
     fn into_iter(self) -> Self::IntoIter { self.0.into_iter() }
