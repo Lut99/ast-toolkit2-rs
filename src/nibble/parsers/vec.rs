@@ -2,7 +2,8 @@
 //    by Lut99
 //
 //  Description:
-//!   Implements [`Parsable`] for [`Vec`]s of [`Parsable`] things.
+//!   Provides auxillary types for the [`Parsable`] implementation on
+//!   [`Vec`].
 //
 
 use std::fmt::{Display, Formatter, Result as FResult};

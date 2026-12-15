@@ -2,8 +2,10 @@
 //    by Lut99
 //
 //  Description:
-//!   Defines a wrapper around a type that forces it to be parsed at least a
-//!   given number of times.
+//!   Module contributing [`AtLeast`] and associated auxillary types.
+//!   
+//!   Also see [`Collection`] to make your own collections compatible with this
+//!   combinator.
 //
 
 use std::cell::{Ref, RefMut};
@@ -173,7 +175,7 @@ collection_impl!(HashMap<K, V>);
 
 
 /***** LIBRARY *****/
-/// Wraps a `T`ype to force it have at least `COUNT` members.
+/// Combinator that wraps a `T`ype to force it have at least `COUNT` members.
 ///
 /// [`Collection`] determines the interface with `T` to determine how many members where parsed.
 pub struct AtLeast<const COUNT: usize, T>(pub T);

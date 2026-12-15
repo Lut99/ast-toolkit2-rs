@@ -2,7 +2,8 @@
 //    by Lut99
 //
 //  Description:
-//!   Provides a [`Parsable`] implementation for an [`Option`].
+//!   Provides auxillary types for the [`Parsable`] implementation on
+//!   [`Option`].
 //
 
 use std::fmt::{Display, Formatter, Result as FResult};

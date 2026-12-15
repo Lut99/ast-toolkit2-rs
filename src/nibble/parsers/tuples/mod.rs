@@ -2,7 +2,8 @@
 //    by Lut99
 //
 //  Description:
-//!   Implements [`Parsable`] for tuples up to a size of 16.
+//!   Provides auxillary types for the [`Parsable`] implementation on
+//!   tuples up to a size of 16.
 //
 
 // Modules
