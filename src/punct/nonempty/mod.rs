@@ -24,6 +24,8 @@ use std::ops::{Bound, Index, IndexMut, RangeBounds};
 
 #[cfg(feature = "serde")]
 use ::serde::Serialize;
+#[cfg(feature = "decl-macros")]
+pub use ast_toolkit2_decl_macros::punct_ne;
 
 use super::punctuated::Punctuated;
 use super::{PunctIndex, PushPunctResult, ValueIndex};
