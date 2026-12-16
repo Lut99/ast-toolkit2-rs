@@ -99,14 +99,14 @@ macro_rules! punct_ne {
     /* Outward syntax */
     [crate: $first:expr $(, $rem:expr)* $(,)?] => {{
         #[allow(unused_mut)]
-        let mut __res = crate::punct::nonempty::PunctuatedNonEmpty::with_capacity((1 + $crate::punct!(__count $($v),*)) / 2, $first);
-        $crate::punct_ne!{__even(__res) $($v),*};
+        let mut __res = crate::punct::nonempty::PunctuatedNonEmpty::with_capacity((1 + $crate::punct!(__count $($rem),*)) / 2, $first);
+        $crate::punct_ne!{__even(__res) $($rem),*};
         __res
     }};
     [$first:expr $(, $rem:expr)* $(,)?] => {{
         #[allow(unused_mut)]
-        let mut __res = ::ast_toolkit2::punct::nonempty::PunctuatedNonEmpty::with_capacity((1 + $crate::punct!(__count $($v),*)) / 2, $first);
-        $crate::punct_ne!{__even(__res) $($v),*};
+        let mut __res = ::ast_toolkit2::punct::nonempty::PunctuatedNonEmpty::with_capacity((1 + $crate::punct!(__count $($rem),*)) / 2, $first);
+        $crate::punct_ne!{__even(__res) $($rem),*};
         __res
     }};
 }
