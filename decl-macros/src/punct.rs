@@ -79,7 +79,7 @@ macro_rules! punct_ne {
     /* Counting */
     // Empty base cases
     (__count) => { 0 };
-    (__count $v:expr $(, $vn:expr)*) => { 1 + $crate::punct!(__count $($vn),*) };
+    (__count $v:expr $(, $vn:expr)*) => { 1 + $crate::punct_ne!(__count $($vn),*) };
 
     /* Internal recursion */
     // Empty base cases
@@ -88,25 +88,25 @@ macro_rules! punct_ne {
     // First / third / ... push; values
     (__odd($var:ident) $v:expr $(, $vn:expr)*) => {
         $var.push_value($v);
-        $crate::punct!{__even($var) $($vn),*};
+        $crate::punct_ne!{__even($var) $($vn),*};
     };
     // Second / fourth / ... push; punctuation
     (__even($var:ident) $v:expr $(, $vn:expr)*) => {
         $var.push_punct($v);
-        $crate::punct!{__odd($var) $($vn),*};
+        $crate::punct_ne!{__odd($var) $($vn),*};
     };
 
     /* Outward syntax */
     [crate: $first:expr $(, $rem:expr)* $(,)?] => {{
         #[allow(unused_mut)]
         let mut __res = crate::punct::nonempty::PunctuatedNonEmpty::with_capacity((1 + $crate::punct!(__count $($v),*)) / 2, $first);
-        $crate::punct!{__even(__res) $($v),*};
+        $crate::punct_ne!{__even(__res) $($v),*};
         __res
     }};
     [$first:expr $(, $rem:expr)* $(,)?] => {{
         #[allow(unused_mut)]
         let mut __res = ::ast_toolkit2::punct::nonempty::PunctuatedNonEmpty::with_capacity((1 + $crate::punct!(__count $($v),*)) / 2, $first);
-        $crate::punct!{__even(__res) $($v),*};
+        $crate::punct_ne!{__even(__res) $($v),*};
         __res
     }};
 }
