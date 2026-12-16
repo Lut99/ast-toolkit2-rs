@@ -18,7 +18,8 @@ use crate::nibble::{Parsable, Slice};
 
 
 /***** FORMATTERS *****/
-#[derive(Debug, Eq, PartialEq)]
+/// Formatter for parsing [`Punctuated`]s.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PunctFormatter<V, P>(pub V, pub P);
 impl<V: Display, P: Display> Display for PunctFormatter<V, P> {
     #[inline]
@@ -34,6 +35,7 @@ impl<V: Display, P: Display> Display for PunctFormatter<V, P> {
 
 
 /***** ERRORS *****/
+/// Errors occurring when parsing [`Punctuated`]s.
 #[derive(Debug, Eq, PartialEq)]
 pub enum PunctError<V, P> {
     Value(V),
@@ -137,37 +139,8 @@ mod tests {
     use super::*;
     use crate::loc::Loc;
     use crate::nibble::error::Needed;
+    use crate::nibble::parsers::tests::Foo;
 
-
-    #[derive(Debug, Eq, PartialEq)]
-    struct Foo(Loc);
-    impl Parsable<u8> for Foo {
-        type Formatter = &'static str;
-        type Error = Infallible;
-
-        #[inline]
-        fn expects() -> Self::Formatter { "\"foo\"" }
-
-        #[inline]
-        fn parse(input: Slice<u8>) -> Result<(Self, Slice<u8>), NibbleError<Self::Formatter, Self::Error>> {
-            let term = b"foo";
-            let ((slice, loc), rem) = input.head_slice_loc(term.len());
-            let common_len: usize = slice.len().min(term.len());
-            for i in 0..common_len {
-                if slice[i] != term[i] {
-                    return Err(NibbleError::Unmatched(Self::expects(), loc.slice((i..).into())));
-                }
-            }
-            if slice.len() < term.len() {
-                return Err(NibbleError::NotEnough(
-                    Self::expects(),
-                    Needed::Bounded(term.len() - slice.len(), term.len() - slice.len()),
-                    loc.slice((term.len()..).into()),
-                ));
-            }
-            Ok((Self(loc), rem))
-        }
-    }
 
     #[derive(Debug, Eq, PartialEq)]
     struct Comma(Loc);
@@ -201,7 +174,7 @@ mod tests {
 
 
     #[test]
-    fn test_punctuated_parse() {
+    fn parse() {
         let input1 = Slice::with_raw_id(0, b"foo,foo,foo");
         let input2 = Slice::with_raw_id(0, b"foo,");
         let input3 = Slice::with_raw_id(0, b"foo");

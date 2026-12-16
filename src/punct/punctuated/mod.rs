@@ -341,7 +341,7 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// True if the list if ready to accept a new `V`alue, or false otherwise.
     #[inline]
-    pub fn can_push_value(&self) -> bool { self.is_empty() || self.has_trailing() }
+    pub const fn can_push_value(&self) -> bool { self.is_empty() || self.has_trailing() }
 }
 
 // Popping
@@ -384,7 +384,7 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// The popped `P`unctuation if there was any trailing.
     #[inline]
-    pub fn pop_trailing_punct(&mut self) -> Option<P> {
+    pub const fn pop_trailing_punct(&mut self) -> Option<P> {
         // It all depends on whether there is some trailing punctuation
         if self.has_trailing {
             self.has_trailing = false;
@@ -397,7 +397,7 @@ impl<V, P> Punctuated<V, P> {
             //    trailing punctuation. As such, we are sure that the resulting object's associated
             //    memory won't get deallocated twice or something, leaving the original bits to be
             //    interpreted as uninitialized.
-            Some(unsafe { self.data.last().unwrap_unchecked().1.assume_init_read() })
+            Some(unsafe { self.data.as_slice().last().unwrap_unchecked().1.assume_init_read() })
         } else {
             None
         }
@@ -621,7 +621,12 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// A reference to the first value in the list, or [`None`] if it is empty.
     #[inline]
-    pub fn first(&self) -> Option<&V> { self.data.first().map(|(v, _)| v) }
+    pub const fn first(&self) -> Option<&V> {
+        match self.data.as_slice().first() {
+            Some((v, _)) => Some(v),
+            None => None,
+        }
+    }
 
     /// Returns the first _value_ in the punctuated list, mutably.
     ///
@@ -630,7 +635,12 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// A mutable reference to the first value in the list, or [`None`] if it is empty.
     #[inline]
-    pub fn first_mut(&mut self) -> Option<&mut V> { self.data.first_mut().map(|(v, _)| v) }
+    pub const fn first_mut(&mut self) -> Option<&mut V> {
+        match self.data.as_mut_slice().first_mut() {
+            Some((v, _)) => Some(v),
+            None => None,
+        }
+    }
 
     /// Returns the first value/punctuation pair in the punctuated list.
     ///
@@ -640,10 +650,14 @@ impl<V, P> Punctuated<V, P> {
     /// A reference to the first value and, if any, its punctuation in the list, or [`None`] if it
     /// is empty.
     #[inline]
-    pub fn first_pair(&self) -> Option<(&V, Option<&P>)> {
-        // SAFETY: We can assume `p` is initialized because we assert it is either a non-last
-        // value, in which case it's guaranteed to be initialized; or else we remember it existing.
-        self.data.first().map(|(v, p)| (v, if self.data.len() > 1 || self.has_trailing { Some(unsafe { p.assume_init_ref() }) } else { None }))
+    pub const fn first_pair(&self) -> Option<(&V, Option<&P>)> {
+        match self.data.as_slice().first() {
+            // SAFETY: We can assume `p` is initialized because we assert it is either a non-last
+            // value, in which case it's guaranteed to be initialized; or else we remember it
+            // existing.
+            Some((v, p)) => Some((v, if self.data.len() > 1 || self.has_trailing { Some(unsafe { p.assume_init_ref() }) } else { None })),
+            None => None,
+        }
     }
 
     /// Returns the first value/punctuation pair in the punctuated list, mutably.
@@ -655,11 +669,15 @@ impl<V, P> Punctuated<V, P> {
     /// A mutable reference to the first value and, if any, its punctuation in the list, or
     /// [`None`] if it is empty.
     #[inline]
-    pub fn first_pair_mut(&mut self) -> Option<(&mut V, Option<&mut P>)> {
+    pub const fn first_pair_mut(&mut self) -> Option<(&mut V, Option<&mut P>)> {
         let data_len: usize = self.data.len();
-        // SAFETY: We can assume `p` is initialized because we assert it is either a non-last
-        // value, in which case it's guaranteed to be initialized; or else we remember it existing.
-        self.data.first_mut().map(|(v, p)| (v, if data_len > 1 || self.has_trailing { Some(unsafe { p.assume_init_mut() }) } else { None }))
+        match self.data.as_mut_slice().first_mut() {
+            // SAFETY: We can assume `p` is initialized because we assert it is either a non-last
+            // value, in which case it's guaranteed to be initialized; or else we remember it
+            // existing.
+            Some((v, p)) => Some((v, if data_len > 1 || self.has_trailing { Some(unsafe { p.assume_init_mut() }) } else { None })),
+            None => None,
+        }
     }
 
 
@@ -671,7 +689,12 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// A reference to the last value in the list, or [`None`] if it is empty.
     #[inline]
-    pub fn last(&self) -> Option<&V> { self.data.last().map(|(v, _)| v) }
+    pub const fn last(&self) -> Option<&V> {
+        match self.data.as_slice().last() {
+            Some((v, _)) => Some(v),
+            None => None,
+        }
+    }
 
     /// Returns the last _value_ in the punctuated list, mutably.
     ///
@@ -680,7 +703,12 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// A mutable reference to the last value in the list, or [`None`] if it is empty.
     #[inline]
-    pub fn last_mut(&mut self) -> Option<&mut V> { self.data.last_mut().map(|(v, _)| v) }
+    pub const fn last_mut(&mut self) -> Option<&mut V> {
+        match self.data.as_mut_slice().last_mut() {
+            Some((v, _)) => Some(v),
+            None => None,
+        }
+    }
 
     /// Returns the last value/punctuation pair in the punctuated list.
     ///
@@ -690,10 +718,13 @@ impl<V, P> Punctuated<V, P> {
     /// A reference to the last value and, if any, its punctuation in the list, or [`None`] if it
     /// is empty.
     #[inline]
-    pub fn last_pair(&self) -> Option<(&V, Option<&P>)> {
-        // SAFETY: `p` is guaranteed to be the last element, so it is only initialized if there is
-        // a trailing punctuation.
-        self.data.last().map(|(v, p)| (v, if self.has_trailing { Some(unsafe { p.assume_init_ref() }) } else { None }))
+    pub const fn last_pair(&self) -> Option<(&V, Option<&P>)> {
+        match self.data.as_slice().last() {
+            // SAFETY: `p` is guaranteed to be the last element, so it is only initialized if there is
+            // a trailing punctuation.
+            Some((v, p)) => Some((v, if self.has_trailing { Some(unsafe { p.assume_init_ref() }) } else { None })),
+            None => None,
+        }
     }
 
     /// Returns the last value/punctuation pair in the punctuated list, mutably.
@@ -705,10 +736,13 @@ impl<V, P> Punctuated<V, P> {
     /// A mutable reference to the last value and, if any, its punctuation in the list, or
     /// [`None`] if it is empty.
     #[inline]
-    pub fn last_pair_mut(&mut self) -> Option<(&mut V, Option<&mut P>)> {
-        // SAFETY: `p` is guaranteed to be the last element, so it is only initialized if there is
-        // a trailing punctuation.
-        self.data.last_mut().map(|(v, p)| (v, if self.has_trailing { Some(unsafe { p.assume_init_mut() }) } else { None }))
+    pub const fn last_pair_mut(&mut self) -> Option<(&mut V, Option<&mut P>)> {
+        match self.data.as_mut_slice().last_mut() {
+            // SAFETY: `p` is guaranteed to be the last element, so it is only initialized if there is
+            // a trailing punctuation.
+            Some((v, p)) => Some((v, if self.has_trailing { Some(unsafe { p.assume_init_mut() }) } else { None })),
+            None => None,
+        }
     }
 
 
@@ -722,7 +756,7 @@ impl<V, P> Punctuated<V, P> {
     /// A reference to the value in the list at position `index`, or [`None`] if the `index` was
     /// out-of-bounds.
     #[inline]
-    pub fn get(&self, index: usize) -> Option<&V> { self.data.get(index).map(|(v, _)| v) }
+    pub const fn get(&self, index: usize) -> Option<&V> { if index < self.data.len() { Some(&self.data.as_slice()[index].0) } else { None } }
 
     /// Returns the _value_ at the given index of the punctuated list.
     ///
@@ -750,7 +784,9 @@ impl<V, P> Punctuated<V, P> {
     /// A mutable reference to the value in the list at position `index`, or [`None`] if the
     /// `index` was out-of-bounds.
     #[inline]
-    pub fn get_mut(&mut self, index: usize) -> Option<&mut V> { self.data.get_mut(index).map(|(v, _)| v) }
+    pub const fn get_mut(&mut self, index: usize) -> Option<&mut V> {
+        if index < self.data.len() { Some(&mut self.data.as_mut_slice()[index].0) } else { None }
+    }
 
     /// Returns the _value_ at the given index of the punctuated list, mutably.
     ///
@@ -781,7 +817,7 @@ impl<V, P> Punctuated<V, P> {
     /// was out-of-bounds. It may also return [`None`] if `index` pointed to the end of the list
     /// but there was no trailing punctuation.
     #[inline]
-    pub fn get_punct(&self, index: usize) -> Option<&P> {
+    pub const fn get_punct(&self, index: usize) -> Option<&P> {
         // Handle the special end-of-list case first
         if index == self.data.len() - 1 && !self.has_trailing {
             return None;
@@ -790,7 +826,7 @@ impl<V, P> Punctuated<V, P> {
         // Now we can get the punctuation
         // SAFETY: This is OK because we guarantee that 1) `p` is initialized for every non-last
         // punctuation, and 2) that we quit if the last `p` is uninitialized above.
-        self.data.get(index).map(|(_, p)| unsafe { p.assume_init_ref() })
+        if index < self.data.len() { Some(unsafe { self.data.as_slice()[index].1.assume_init_ref() }) } else { None }
     }
 
     /// Returns the _punctuation_ at the given index of the punctuated list.
@@ -825,7 +861,7 @@ impl<V, P> Punctuated<V, P> {
     /// `index` was out-of-bounds. It may also return [`None`] if `index` pointed to the end of the
     /// list but there was no trailing punctuation.
     #[inline]
-    pub fn get_punct_mut(&mut self, index: usize) -> Option<&mut P> {
+    pub const fn get_punct_mut(&mut self, index: usize) -> Option<&mut P> {
         // Handle the special end-of-list case first
         if index == self.data.len() - 1 && !self.has_trailing {
             return None;
@@ -834,7 +870,7 @@ impl<V, P> Punctuated<V, P> {
         // Now we can get the punctuation
         // SAFETY: This is OK because we guarantee that 1) `p` is initialized for every non-last
         // punctuation, and 2) that we quit if the last `p` is uninitialized above.
-        self.data.get_mut(index).map(|(_, p)| unsafe { p.assume_init_mut() })
+        if index < self.data.len() { Some(unsafe { self.data.as_mut_slice()[index].1.assume_init_mut() }) } else { None }
     }
 
     /// Returns the _punctuation_ at the given index of the punctuated list, mutably.
@@ -874,14 +910,17 @@ impl<V, P> Punctuated<V, P> {
     /// The punctuation is only missing if `index` points to the last element, but there was no
     /// [trailing punctuation](Punctuated::has_trailing()).
     #[inline]
-    pub fn get_pair(&self, index: usize) -> Option<(&V, Option<&P>)> {
-        self.data
-            .get(index)
+    pub const fn get_pair(&self, index: usize) -> Option<(&V, Option<&P>)> {
+        if index < self.data.len() {
+            let (v, p) = &self.data.as_slice()[index];
             // SAFETY: We can assume the `p` is initialized here because the if-statement preceding
             // it assures it either 1) regards a non-last `p` (which, by our guarantee, is always
             // initialized), or 2) regards a trailing punctuation we know exists (due to our other
             // guarantee when `has_trailing` is true)
-            .map(|(v, p)| (v, if index < self.data.len() - 1 || self.has_trailing { Some(unsafe { p.assume_init_ref() }) } else { None }))
+            Some((v, if index < self.data.len() - 1 || self.has_trailing { Some(unsafe { p.assume_init_ref() }) } else { None }))
+        } else {
+            None
+        }
     }
 
     /// Returns a full pair of a value with its (optional) punctuation at the given index of the
@@ -927,15 +966,18 @@ impl<V, P> Punctuated<V, P> {
     /// The punctuation is only missing if `index` points to the last element, but there was no
     /// [trailing punctuation](Punctuated::has_trailing()).
     #[inline]
-    pub fn get_pair_mut(&mut self, index: usize) -> Option<(&mut V, Option<&mut P>)> {
+    pub const fn get_pair_mut(&mut self, index: usize) -> Option<(&mut V, Option<&mut P>)> {
         let data_len: usize = self.data.len();
-        self.data
-            .get_mut(index)
+        if index < data_len {
+            let (v, p) = &mut self.data.as_mut_slice()[index];
             // SAFETY: We can assume the `p` is initialized here because the if-statement preceding
             // it assures it either 1) regards a non-last `p` (which, by our guarantee, is always
             // initialized), or 2) regards a trailing punctuation we know exists (due to our other
             // guarantee when `has_trailing` is true)
-            .map(|(v, p)| (v, if index < data_len - 1 || self.has_trailing { Some(unsafe { p.assume_init_mut() }) } else { None }))
+            Some((v, if index < data_len - 1 || self.has_trailing { Some(unsafe { p.assume_init_mut() }) } else { None }))
+        } else {
+            None
+        }
     }
 
     /// Returns a full pair of a value with its (optional) punctuation at the given index of the
@@ -998,7 +1040,7 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// The number of values that can be stored in this list before reallocation.
     #[inline]
-    pub fn capacity(&self) -> usize { self.data.capacity() }
+    pub const fn capacity(&self) -> usize { self.data.capacity() }
 }
 
 // Properties
@@ -1022,7 +1064,7 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// The number of values stored in this list.
     #[inline]
-    pub fn len(&self) -> usize { self.data.len() }
+    pub const fn len(&self) -> usize { self.data.len() }
 
     /// Returns the number of punctuation in this list.
     ///
@@ -1032,14 +1074,14 @@ impl<V, P> Punctuated<V, P> {
     /// # Returns
     /// The number of punctuations stored in this list.
     #[inline]
-    pub fn punct_len(&self) -> usize { self.data.len().saturating_sub(if !self.has_trailing { 1 } else { 0 }) }
+    pub const fn punct_len(&self) -> usize { self.data.len().saturating_sub(if !self.has_trailing { 1 } else { 0 }) }
 
     /// Returns whether this list contains anything.
     ///
     /// # Returns
     /// True if there are no values or punctuations, or false otherwise.
     #[inline]
-    pub fn is_empty(&self) -> bool { self.data.is_empty() }
+    pub const fn is_empty(&self) -> bool { self.data.is_empty() }
 }
 
 // Operators
@@ -1364,20 +1406,20 @@ impl<'a, V, P> IntoIterator for &'a Punctuated<V, P> {
     type Item = (&'a V, Option<&'a P>);
     type IntoIter = Iter<'a, V, P>;
 
-    #[inline]
+    #[inline(always)]
     fn into_iter(self) -> Self::IntoIter { self.iter() }
 }
 impl<'a, V, P> IntoIterator for &'a mut Punctuated<V, P> {
     type Item = (&'a mut V, Option<&'a mut P>);
     type IntoIter = IterMut<'a, V, P>;
 
-    #[inline]
+    #[inline(always)]
     fn into_iter(self) -> Self::IntoIter { self.iter_mut() }
 }
 
 // Conversion
 impl<V, P: Default, I: IntoIterator<Item = V>> From<I> for Punctuated<V, P> {
-    #[inline]
+    #[inline(always)]
     fn from(value: I) -> Self { Self::from_iter(value) }
 }
 impl<V, P: Default> FromIterator<V> for Punctuated<V, P> {

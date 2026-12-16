@@ -6,24 +6,65 @@
 //!   sequence that is never empty.
 //
 
-use std::ops::RangeBounds;
+// Modules
+#[cfg(feature = "loc")]
+mod loc;
+#[cfg(feature = "nibble")]
+pub mod nibble;
+#[cfg(feature = "serde")]
+mod serde;
+#[cfg(feature = "tree")]
+mod tree;
+#[cfg(feature = "visit")]
+mod visit;
 
-use super::punctuated::resolve_range;
-use super::{PunctIndex, ValueIndex};
+// Imports & Exports
+use std::fmt::Debug;
+use std::ops::{Bound, Index, IndexMut, RangeBounds};
+
+#[cfg(feature = "serde")]
+use ::serde::Serialize;
+
+use super::punctuated::Punctuated;
+use super::{PunctIndex, PushPunctResult, ValueIndex};
+
+
+/***** TYPE ALIASES *****/
+/// Iterator for visiting each element read-only.
+pub type Iter<'a, V, P> = super::punctuated::Iter<'a, V, P>;
+/// Iterator for visiting each element mutably.
+pub type IterMut<'a, V, P> = super::punctuated::IterMut<'a, V, P>;
+/// Iterator for visiting each element by ownership.
+pub type IntoIter<V, P> = super::punctuated::IntoIter<V, P>;
+
+/// Iterator for visiting only the values read-only.
+pub type Values<'a, V, P> = super::punctuated::Values<'a, V, P>;
+/// Iterator for visiting only the values mutably.
+pub type ValuesMut<'a, V, P> = super::punctuated::ValuesMut<'a, V, P>;
+/// Iterator for visiting only the values by ownership.
+pub type IntoValues<V, P> = super::punctuated::IntoValues<V, P>;
+
+/// Iterator for visiting only the punctuation read-only.
+pub type Puncts<'a, V, P> = super::punctuated::Puncts<'a, V, P>;
+/// Iterator for visiting only the punctuation mutably.
+pub type PunctsMut<'a, V, P> = super::punctuated::PunctsMut<'a, V, P>;
+/// Iterator for visiting only the punctuation by ownership.
+pub type IntoPuncts<V, P> = super::punctuated::IntoPuncts<V, P>;
+
+/// Iterator returned by [`PunctuatedNonEmpty::drain()`].
+pub type Drain<V, P> = super::punctuated::Drain<V, P>;
+
+
+
 
 
 /***** LIBRARY *****/
 /// A variation on a [`Punctuated`](super::Punctuated) that always has at least one value in it.
 ///
-/// It makes no guarantees about the minimum number of punctuations.
-pub struct PunctuatedNonEmpty<V, P> {
-    /// The first element.
-    first: V,
-    /// Any subsequent element(s), with their `P`unctuation.
-    elems: Vec<(P, V)>,
-    /// The last, trailing punctuation, if any.
-    trail: Option<P>,
-}
+/// It makes no guarantees about qthe minimum number of punctuations.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[cfg_attr(feature = "serde", derive(Serialize))]
+pub struct PunctuatedNonEmpty<V, P>(Punctuated<V, P>);
 
 // Constructors
 impl<V, P> PunctuatedNonEmpty<V, P> {
@@ -34,8 +75,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// # Returns
     /// A new PunctuatedNonEmpty that only carries `first`.
-    #[inline]
-    pub const fn new(first: V) -> Self { Self { first, elems: Vec::new(), trail: None } }
+    #[inline(always)]
+    pub fn new(first: V) -> Self { Self(Punctuated::singleton(first)) }
 
     /// Constructor for PunctuatedNonEmpty that will initialize as empty, but with space for a certain
     /// number of values allocated.
@@ -52,7 +93,11 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// A new PunctuatedNonEmpty that only carries `first`, but can insert at least `capacity`
     /// number of values & punctuations before it has to re-allocate.
     #[inline]
-    pub fn with_capacity(additional: usize, first: V) -> Self { Self { first, elems: Vec::with_capacity(additional), trail: None } }
+    pub fn with_capacity(additional: usize, first: V) -> Self {
+        let mut inner = Punctuated::with_capacity(1 + additional);
+        inner.push_value(first);
+        Self(inner)
+    }
 }
 
 // Pushing
@@ -69,9 +114,7 @@ impl<V, P: Default> PunctuatedNonEmpty<V, P> {
     /// Self for chaining.
     #[inline]
     pub fn push(&mut self, value: V) -> &mut Self {
-        // Get the punctuation if there was one ready
-        let punct = self.trail.take().unwrap_or_default();
-        self.elems.push((punct, value));
+        self.0.push(value);
         self
     }
 
@@ -89,9 +132,7 @@ impl<V, P: Default> PunctuatedNonEmpty<V, P> {
     /// Self for chaining.
     #[inline]
     pub fn extend(&mut self, values: impl IntoIterator<Item = V>) -> &mut Self {
-        // Get the first punctuation to insert
-        let mut punct = self.trail.take();
-        self.elems.extend(values.into_iter().map(|v| (punct.take().unwrap_or_default(), v)));
+        self.0.extend(values);
         self
     }
 }
@@ -116,9 +157,7 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     #[inline]
     #[track_caller]
     pub fn push_value(&mut self, value: V) -> &mut Self {
-        // Take the pending punctuation (or die trying)
-        let punct = self.trail.take().unwrap_or_else(|| panic!("Cannot push a value to a PunctuatedNonEmpty without trailing punctuation"));
-        self.elems.push((punct, value));
+        self.0.push_value(value);
         self
     }
 
@@ -141,9 +180,7 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     #[inline]
     #[track_caller]
     pub unsafe fn push_value_unchecked(&mut self, value: V) -> &mut Self {
-        // SAFETY: The user is responsible for ensuring that there is a trailing punctuation!
-        let punct = unsafe { self.trail.take().unwrap_unchecked() };
-        self.elems.push((punct, value));
+        unsafe { self.0.push_value_unchecked(value) };
         self
     }
 
@@ -162,10 +199,12 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// # Returns
     /// The only `P`unctuation if there was any.
-    #[inline(always)]
+    #[inline]
     pub fn push_punct(&mut self, punct: P) -> Option<P> {
-        // Simply put it in the `trail`
-        self.trail.replace(punct)
+        match self.0.push_punct(punct) {
+            PushPunctResult::Overwrite(prev) => Some(prev),
+            PushPunctResult::Inserted | PushPunctResult::Skipped => None,
+        }
     }
 
 
@@ -179,12 +218,12 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// # Returns
     /// True if the list if ready to accept a new `V`alue, or false otherwise.
-    #[inline]
-    pub fn can_push_value(&self) -> bool { self.is_empty() || self.has_trailing() }
+    #[inline(always)]
+    pub const fn can_push_value(&self) -> bool { self.0.can_push_value() }
 }
 
 // Popping
-impl<V, P> PunctuatedNonEmpty<V, P> {
+impl<V: Debug, P: Debug> PunctuatedNonEmpty<V, P> {
     /// Pops the last value from the punctuated list.
     ///
     /// If this value had a trailing punctuation, it is popped also.
@@ -195,11 +234,11 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// (with associated punctuated) are left in-place.
     #[inline]
     pub fn pop(&mut self) -> Option<(V, Option<P>)> {
-        // Do a swapping trick, since the `punct` in `elems` actually belongs to the previous
-        // element
-        let (punct, value) = self.elems.pop()?;
-        let punct = self.trail.replace(punct);
-        Some((value, punct))
+        if self.0.len() == 1 {
+            return None;
+        }
+        // NOTE: Always returns `Some`
+        self.0.pop()
     }
 
     /// Pops the trailing punctuation off this list, if any.
@@ -211,7 +250,21 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// # Returns
     /// The popped `P`unctuation if there was any trailing.
     #[inline(always)]
-    pub fn pop_trailing_punct(&mut self) -> Option<P> { self.trail.take() }
+    pub const fn pop_trailing_punct(&mut self) -> Option<P> { self.0.pop_trailing_punct() }
+
+    /// Pops the last value from the punctuated list.
+    ///
+    /// If this value had a trailing punctuation, it is popped also.
+    ///
+    /// Since `self` is consumed, this actually allows you to pop the only value.
+    ///
+    /// # Returns
+    /// A pair of the removed value and, if there was a trailing punctuation, that punctuation.
+    #[inline]
+    pub fn pop_last(mut self) -> (V, Option<P>) {
+        // SAFETY: Since there is always at least one item, this is totally cool to do
+        unsafe { self.0.pop().unwrap_unchecked() }
+    }
 
     /// Removes a `(value, punctuation)`-pair from the punctuated list and returns them both.
     ///
@@ -229,55 +282,10 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     #[inline]
     #[track_caller]
     pub fn remove(&mut self, index: usize) -> (V, Option<P>) {
-        // Stop, don't do anything if this would remove the last element.
-        if self.elems.is_empty() {
-            panic!("Cannot remove last element from PunctuatedNonEmpty");
+        if self.0.len() == 1 {
+            panic!("Cannot remove last element in PunctuatedNonEmpty");
         }
-
-        // Two cases: touch the first element or not?
-        if index == 0 {
-            // Hard to visualize what we're doing. Image numbers as value and letters as punct:
-            // (index = 0)
-            // 0 [a 1 b 2 c 3 ...]
-            // =>
-            // 0 [b 2 c 3 ...] / a 1
-            // 1 [b 2 c 3 ...] / a 0 (0 a)
-
-            // Remove the first element from the list, if any
-            let (punct, mut value) = self.elems.remove(0);
-            // The becomes the new first element
-            std::mem::swap(&mut self.first, &mut value);
-            // Return it and the punctuation
-            (value, Some(punct))
-        } else {
-            // Hard to visualize what we're doing. Image numbers as value and letters as punct:
-            // (index = 1)
-            // 0 [a 1 b 2 c 3 ...]
-            // =>
-            // 0 [b 2 c 3 ...] / a 1
-            // =>
-            // 0 [a 2 c 3 ...] / b 1 (1 b)
-            //
-            // OR
-            //
-            // (index = 1)
-            // 0 [a 1] b
-            // =>
-            // 0 [] b / a 1
-            // 0 [] a / b 1 (1 b)
-
-            // Remove the necessary value from the list
-            let (mut punct, value) = self.elems.remove(index - 1);
-            if index < self.elems.len() {
-                // SAFETY: The next punctuation is in the list, replace it with the one we just
-                // popped
-                std::mem::swap(&mut unsafe { self.elems.get_unchecked_mut(index) }.0, &mut punct);
-                (value, Some(punct))
-            } else {
-                // Any punctuation is at the end of the list
-                (value, self.trail.replace(punct))
-            }
-        }
+        self.0.remove(index)
     }
 
     /// Removes a given range of values from the punctuated list.
@@ -293,11 +301,23 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// # Returns
     /// How many elements were actually removed from the range.
     #[inline]
-    pub fn remove_range(&mut self, range: impl RangeBounds<usize>) {
-        // Resolve the range to bounds
-        let (start, stop) = resolve_range(range, 1 + self.elems.len());
+    pub fn remove_range(&mut self, range: impl Debug + RangeBounds<usize>) {
+        // Check the range bounds
+        let leaves_one_element: bool = match (range.start_bound(), range.end_bound()) {
+            // Draining cases
+            (Bound::Included(0) | Bound::Unbounded, Bound::Included(end)) if *end == self.0.len() - 1 => false,
+            (Bound::Included(0) | Bound::Unbounded, Bound::Excluded(end)) if *end == self.0.len() => false,
+            (Bound::Included(0) | Bound::Unbounded, Bound::Unbounded) => false,
 
-        todo!() // sorry im out of juice, I'll do this tomorrow
+            // Anything else is fine
+            _ => true,
+        };
+        if !leaves_one_element {
+            panic!("The range {range:?} does not leave a last element in this NonEmpty");
+        }
+
+        // Now let the inner function do the work
+        self.0.remove_range(range)
     }
 
     /// Drains the given ranges of values from the punctuated list.
@@ -318,8 +338,23 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// # Returns
     /// A [`DoubleEndedIterator`] yielding removed elements.
     #[inline]
-    pub fn drain(&mut self, range: impl RangeBounds<usize>) -> ! {
-        todo!() // sorry im out of juice, I'll do this tomorrow
+    pub fn drain(&mut self, range: impl Debug + RangeBounds<usize>) -> Drain<V, P> {
+        // Check the range bounds
+        let leaves_one_element: bool = match (range.start_bound(), range.end_bound()) {
+            // Draining cases
+            (Bound::Included(0) | Bound::Unbounded, Bound::Included(end)) if *end == self.0.len() - 1 => false,
+            (Bound::Included(0) | Bound::Unbounded, Bound::Excluded(end)) if *end == self.0.len() => false,
+            (Bound::Included(0) | Bound::Unbounded, Bound::Unbounded) => false,
+
+            // Anything else is fine
+            _ => true,
+        };
+        if !leaves_one_element {
+            panic!("The range {range:?} does not leave a last element in this NonEmpty");
+        }
+
+        // Now let the inner function do the work
+        self.0.drain(range)
     }
 }
 
@@ -331,7 +366,11 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// A reference to the first value in the list, which always exists because this list is
     /// non-empty.
     #[inline(always)]
-    pub const fn first(&self) -> &V { &self.first }
+    pub const fn first(&self) -> &V {
+        // SAFETY: This is unwrappable because we make sure to always have at least one element in
+        // `self`
+        unsafe { self.0.first().unwrap_unchecked() }
+    }
 
     /// Returns the first _value_ in the punctuated list, mutably.
     ///
@@ -339,7 +378,11 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// A mutable reference to the first value in the list, which always exists because this list
     /// is non-empty.
     #[inline(always)]
-    pub const fn first_mut(&mut self) -> &mut V { &mut self.first }
+    pub const fn first_mut(&mut self) -> &mut V {
+        // SAFETY: This is unwrappable because we make sure to always have at least one element in
+        // `self`
+        unsafe { self.0.first_mut().unwrap_unchecked() }
+    }
 
     /// Returns the first value/punctuation pair in the punctuated list.
     ///
@@ -347,12 +390,9 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// A reference to the first value and, if any, its punctuation in the list.
     #[inline]
     pub const fn first_pair(&self) -> (&V, Option<&P>) {
-        // NOTE: Doing this verbosely to be `const`
-        let punct = match self.elems.as_slice().first() {
-            Some((p, _)) => Some(p),
-            None => self.trail.as_ref(),
-        };
-        (&self.first, punct)
+        // SAFETY: This is unwrappable because we make sure to always have at least one element in
+        // `self`
+        unsafe { self.0.first_pair().unwrap_unchecked() }
     }
 
     /// Returns the first value/punctuation pair in the punctuated list, mutably.
@@ -361,12 +401,9 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// A mutable reference to the first value and, if any, its punctuation in the list.
     #[inline]
     pub fn first_pair_mut(&mut self) -> (&mut V, Option<&mut P>) {
-        // NOTE: Doing this verbosely to be `const`
-        let punct = match self.elems.as_mut_slice().first_mut() {
-            Some((p, _)) => Some(p),
-            None => self.trail.as_mut(),
-        };
-        (&mut self.first, punct)
+        // SAFETY: This is unwrappable because we make sure to always have at least one element in
+        // `self`
+        unsafe { self.0.first_pair_mut().unwrap_unchecked() }
     }
 
 
@@ -378,11 +415,9 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// non-empty.
     #[inline(always)]
     pub const fn last(&self) -> &V {
-        // NOTE: Doing this verbosely to be `const`
-        match self.elems.as_slice().last() {
-            Some((_, v)) => v,
-            None => &self.first,
-        }
+        // SAFETY: This is unwrappable because we make sure to always have at least one element in
+        // `self`
+        unsafe { self.0.last().unwrap_unchecked() }
     }
 
     /// Returns the last _value_ in the punctuated list, mutably.
@@ -392,11 +427,9 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// non-empty.
     #[inline(always)]
     pub const fn last_mut(&mut self) -> &mut V {
-        // NOTE: Doing this verbosely to be `const`
-        match self.elems.as_mut_slice().last_mut() {
-            Some((_, v)) => v,
-            None => &mut self.first,
-        }
+        // SAFETY: This is unwrappable because we make sure to always have at least one element in
+        // `self`
+        unsafe { self.0.last_mut().unwrap_unchecked() }
     }
 
     /// Returns the last value/punctuation pair in the punctuated list.
@@ -404,7 +437,11 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// # Returns
     /// A reference to the last value and, if any, its punctuation in the list.
     #[inline]
-    pub const fn last_pair(&self) -> (&V, Option<&P>) { (self.last(), self.trail.as_ref()) }
+    pub const fn last_pair(&self) -> (&V, Option<&P>) {
+        // SAFETY: This is unwrappable because we make sure to always have at least one element in
+        // `self`
+        unsafe { self.0.last_pair().unwrap_unchecked() }
+    }
 
     /// Returns the last value/punctuation pair in the punctuated list, mutably.
     ///
@@ -412,11 +449,9 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// A mutable reference to the last value and, if any, its punctuation in the list.
     #[inline]
     pub const fn last_pair_mut(&mut self) -> (&mut V, Option<&mut P>) {
-        // NOTE: Cannot re-use `self.last_mut()` due to borrowing
-        match self.elems.as_mut_slice().last_mut() {
-            Some((_, v)) => (v, self.trail.as_mut()),
-            None => (&mut self.first, self.trail.as_mut()),
-        }
+        // SAFETY: This is unwrappable because we make sure to always have at least one element in
+        // `self`
+        unsafe { self.0.last_pair_mut().unwrap_unchecked() }
     }
 
 
@@ -429,16 +464,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// # Returns
     /// A reference to the value in the list at position `index`, or [`None`] if the `index` was
     /// out-of-bounds.
-    #[inline]
-    pub const fn get(&self, index: usize) -> Option<&V> {
-        if index == 0 {
-            Some(&self.first)
-        } else if index - 1 < self.elems.len() {
-            Some(&self.elems.as_slice()[index - 1].1)
-        } else {
-            None
-        }
-    }
+    #[inline(always)]
+    pub const fn get(&self, index: usize) -> Option<&V> { self.0.get(index) }
 
     /// Returns the _value_ at the given index of the punctuated list, mutably.
     ///
@@ -448,16 +475,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// # Returns
     /// A mutable reference to the value in the list at position `index`, or [`None`] if the
     /// `index` was out-of-bounds.
-    #[inline]
-    pub const fn get_mut(&mut self, index: usize) -> Option<&mut V> {
-        if index == 0 {
-            Some(&mut self.first)
-        } else if index - 1 < self.elems.len() {
-            Some(&mut self.elems.as_mut_slice()[index - 1].1)
-        } else {
-            None
-        }
-    }
+    #[inline(always)]
+    pub const fn get_mut(&mut self, index: usize) -> Option<&mut V> { self.0.get_mut(index) }
 
 
 
@@ -470,16 +489,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// A reference to the punctation in the list at position `index`, or [`None`] if the `index`
     /// was out-of-bounds. It may also return [`None`] if `index` pointed to the end of the list
     /// but there was no trailing punctuation.
-    #[inline]
-    pub fn get_punct(&self, index: usize) -> Option<&P> {
-        if index < self.elems.len() {
-            Some(&self.elems.as_slice()[index].0)
-        } else if index == self.elems.len() {
-            self.trail.as_ref()
-        } else {
-            None
-        }
-    }
+    #[inline(always)]
+    pub const fn get_punct(&self, index: usize) -> Option<&P> { self.0.get_punct(index) }
 
     /// Returns the _punctuation_ at the given index of the punctuated list, mutably.
     ///
@@ -490,16 +501,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// A mutable reference to the punctation in the list at position `index`, or [`None`] if the
     /// `index` was out-of-bounds. It may also return [`None`] if `index` pointed to the end of the
     /// list but there was no trailing punctuation.
-    #[inline]
-    pub const fn get_punct_mut(&mut self, index: usize) -> Option<&mut P> {
-        if index < self.elems.len() {
-            Some(&mut self.elems.as_mut_slice()[index].0)
-        } else if index == self.elems.len() {
-            self.trail.as_mut()
-        } else {
-            None
-        }
-    }
+    #[inline(always)]
+    pub const fn get_punct_mut(&mut self, index: usize) -> Option<&mut P> { self.0.get_punct_mut(index) }
 
 
 
@@ -515,21 +518,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// The punctuation is only missing if `index` points to the last element, but there was no
     /// [trailing punctuation](Punctuated::has_trailing()).
-    #[inline]
-    pub const fn get_pair(&self, index: usize) -> Option<(&V, Option<&P>)> {
-        // Combinatorially explode the two cases
-        if index == 0 && index < self.elems.len() {
-            Some((&self.first, Some(&self.elems.as_slice()[index].0)))
-        } else if index == 0 && index == self.elems.len() {
-            Some((&self.first, self.trail.as_ref()))
-        } else if index > 0 && index < self.elems.len() {
-            Some((&self.elems.as_slice()[index - 1].1, Some(&self.elems.as_slice()[index].0)))
-        } else if index > 0 && index == self.elems.len() {
-            Some((&self.elems.as_slice()[index - 1].1, self.trail.as_ref()))
-        } else {
-            None
-        }
-    }
+    #[inline(always)]
+    pub const fn get_pair(&self, index: usize) -> Option<(&V, Option<&P>)> { self.0.get_pair(index) }
 
     /// Returns a full pair of a value with its (optional) punctuation at the given index of the
     /// punctuated list, mutably.
@@ -543,22 +533,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// The punctuation is only missing if `index` points to the last element, but there was no
     /// [trailing punctuation](Punctuated::has_trailing()).
-    #[inline]
-    pub fn get_pair_mut(&mut self, index: usize) -> Option<(&mut V, Option<&mut P>)> {
-        // Combinatorially explode the two cases
-        if index == 0 && index < self.elems.len() {
-            Some((&mut self.first, Some(&mut self.elems.as_mut_slice()[index].0)))
-        } else if index == 0 && index == self.elems.len() {
-            Some((&mut self.first, self.trail.as_mut()))
-        } else if index > 0 && index < self.elems.len() {
-            let slice = self.elems.as_mut_slice();
-            Some((&mut slice[index - 1].1, Some(&mut slice[index].0)))
-        } else if index > 0 && index == self.elems.len() {
-            Some((&mut self.elems.as_mut_slice()[index - 1].1, self.trail.as_mut()))
-        } else {
-            None
-        }
-    }
+    #[inline(always)]
+    pub const fn get_pair_mut(&mut self, index: usize) -> Option<(&mut V, Option<&mut P>)> { self.0.get_pair_mut(index) }
 }
 
 // Capacity
@@ -575,8 +551,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// # Arguments
     /// - `additional`: The number of _additional_ values to _at least_ reserve space for.
-    #[inline]
-    pub fn reserve(&mut self, additional: usize) { self.elems.reserve(additional) }
+    #[inline(always)]
+    pub fn reserve(&mut self, additional: usize) { self.0.reserve(additional) }
 
     /// Returns the number of values this list can store before having to re-allocate.
     ///
@@ -588,8 +564,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// # Returns
     /// The number of values that can be stored in this list before reallocation.
-    #[inline]
-    pub fn capacity(&self) -> usize { 1 + self.elems.capacity() }
+    #[inline(always)]
+    pub const fn capacity(&self) -> usize { self.0.capacity() }
 }
 
 // Properties
@@ -601,8 +577,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// # Returns
     /// True if there is a trailing punctuation stored in this list, or false otherwise.
-    #[inline]
-    pub const fn has_trailing(&self) -> bool { self.trail.is_some() }
+    #[inline(always)]
+    pub const fn has_trailing(&self) -> bool { self.0.has_trailing() }
 
     /// Returns the number of values in this list.
     ///
@@ -612,8 +588,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// # Returns
     /// The number of values stored in this list.
-    #[inline]
-    pub const fn len(&self) -> usize { 1 + self.elems.len() }
+    #[inline(always)]
+    pub const fn len(&self) -> usize { self.0.len() }
 
     /// Returns the number of punctuation in this list.
     ///
@@ -622,8 +598,8 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     ///
     /// # Returns
     /// The number of punctuations stored in this list.
-    #[inline]
-    pub const fn punct_len(&self) -> usize { self.elems.len() + if self.trail.is_some() { 1 } else { 0 } }
+    #[inline(always)]
+    pub const fn punct_len(&self) -> usize { self.0.punct_len() }
 
     /// Returns whether this list contains anything.
     ///
@@ -631,4 +607,318 @@ impl<V, P> PunctuatedNonEmpty<V, P> {
     /// False, always, since this cannot be empty.
     #[inline(always)]
     pub const fn is_empty(&self) -> bool { false }
+}
+
+// Ops
+impl<V, P> Index<usize> for PunctuatedNonEmpty<V, P> {
+    type Output = V;
+
+    #[inline]
+    #[track_caller]
+    fn index(&self, index: usize) -> &Self::Output { <Self as Index<ValueIndex>>::index(self, ValueIndex(index)) }
+}
+impl<V, P> IndexMut<usize> for PunctuatedNonEmpty<V, P> {
+    #[inline]
+    #[track_caller]
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output { <Self as IndexMut<ValueIndex>>::index_mut(self, ValueIndex(index)) }
+}
+impl<V, P> Index<ValueIndex> for PunctuatedNonEmpty<V, P> {
+    type Output = V;
+
+    #[inline]
+    fn index(&self, ValueIndex(index): ValueIndex) -> &Self::Output {
+        self.get(index).unwrap_or_else(|| panic!("Value index {index} is out-of-bounds for PunctuatedNonEmpty of length {}", self.len()))
+    }
+}
+impl<V, P> IndexMut<ValueIndex> for PunctuatedNonEmpty<V, P> {
+    #[inline]
+    #[track_caller]
+    fn index_mut(&mut self, ValueIndex(index): ValueIndex) -> &mut Self::Output {
+        let self_len: usize = self.len();
+        self.get_mut(index).unwrap_or_else(|| panic!("Value index {index} is out-of-bounds for PunctuatedNonEmpty of length {self_len}"))
+    }
+}
+impl<V, P> Index<PunctIndex> for PunctuatedNonEmpty<V, P> {
+    type Output = P;
+
+    #[inline]
+    fn index(&self, PunctIndex(index): PunctIndex) -> &Self::Output {
+        self.get_punct(index).unwrap_or_else(|| panic!("Punctuation index {index} is out-of-bounds for PunctuatedNonEmpty of length {}", self.len()))
+    }
+}
+impl<V, P> IndexMut<PunctIndex> for PunctuatedNonEmpty<V, P> {
+    #[inline]
+    fn index_mut(&mut self, PunctIndex(index): PunctIndex) -> &mut Self::Output {
+        let self_len: usize = self.len();
+        self.get_punct_mut(index).unwrap_or_else(|| panic!("Punctuation index {index} is out-of-bounds for PunctuatedNonEmpty of length {self_len}"))
+    }
+}
+
+// Iteration
+impl<V, P> PunctuatedNonEmpty<V, P> {
+    /// Returns an iterator over references to pairs of values and punctuations.
+    ///
+    /// For all non-last elements yielded by it, it holds that `P` is always [`Some`]. Only for the
+    /// last element, if [`PunctuatedNonEmpty::has_trailing()`] returns false, is it [`None`].
+    ///
+    /// # Returns
+    /// An iterator yielding `(V, Option<P>)`-pairs.
+    #[inline(always)]
+    pub fn iter(&self) -> Iter<'_, V, P> { self.0.iter() }
+
+    /// Returns an iterator over mutable references to pairs of values and punctuations.
+    ///
+    /// For all non-last elements yielded by it, it holds that `P` is always [`Some`]. Only for the
+    /// last element, if [`Punctuated::has_trailing()`] returns false, is it [`None`].
+    ///
+    /// # Returns
+    /// An iterator yielding mutable `(V, Option<P>)`-pairs.
+    #[inline(always)]
+    pub fn iter_mut(&mut self) -> IterMut<'_, V, P> { self.0.iter_mut() }
+
+
+
+    /// Consumes this Punctuated into an iterator that yields its values by ownership.
+    ///
+    /// # Returns
+    /// An iterator yielding `V` by ownership.
+    #[inline(always)]
+    pub fn into_values(self) -> IntoValues<V, P> { self.0.into_values() }
+
+    /// Consumes this Punctuated into an iterator that yields its values by reference.
+    ///
+    /// # Returns
+    /// An iterator yielding `V`.
+    #[inline(always)]
+    pub fn values(&self) -> Values<'_, V, P> { self.0.values() }
+
+    /// Consumes this Punctuated into an iterator that yields its values mutably.
+    ///
+    /// # Returns
+    /// An iterator yielding mutable `V`.
+    #[inline(always)]
+    pub fn values_mut(&mut self) -> ValuesMut<'_, V, P> { self.0.values_mut() }
+
+
+
+    /// Consumes this Punctuated into an iterator that yields its punctuation by ownership.
+    ///
+    /// Note that it may yield one element less than the length of the punctuated list. This can
+    /// only happen if there was a last element which did not have a trailing punctuation.
+    ///
+    /// # Returns
+    /// An iterator yielding `P` by ownership.
+    #[inline(always)]
+    pub fn into_puncts(self) -> IntoPuncts<V, P> { self.0.into_puncts() }
+
+    /// Consumes this Punctuated into an iterator that yields its punctuation by reference.
+    ///
+    /// Note that it may yield one element less than the length of the punctuated list. This can
+    /// only happen if there was a last element which did not have a trailing punctuation.
+    ///
+    /// # Returns
+    /// An iterator yielding `P`.
+    #[inline(always)]
+    pub fn puncts(&self) -> Puncts<'_, V, P> { self.0.puncts() }
+
+    /// Consumes this Punctuated into an iterator that yields its punctuation mutably.
+    ///
+    /// Note that it may yield one element less than the length of the punctuated list. This can
+    /// only happen if there was a last element which did not have a trailing punctuation.
+    ///
+    /// # Returns
+    /// An iterator yielding mutable `P`.
+    #[inline(always)]
+    pub fn puncts_mut(&mut self) -> PunctsMut<'_, V, P> { self.0.puncts_mut() }
+}
+impl<V, P> IntoIterator for PunctuatedNonEmpty<V, P> {
+    type Item = (V, Option<P>);
+    type IntoIter = IntoIter<V, P>;
+
+    #[inline(always)]
+    fn into_iter(self) -> Self::IntoIter { self.0.into_iter() }
+}
+impl<'a, V, P> IntoIterator for &'a PunctuatedNonEmpty<V, P> {
+    type Item = (&'a V, Option<&'a P>);
+    type IntoIter = Iter<'a, V, P>;
+
+    #[inline(always)]
+    fn into_iter(self) -> Self::IntoIter { self.iter() }
+}
+impl<'a, V, P> IntoIterator for &'a mut PunctuatedNonEmpty<V, P> {
+    type Item = (&'a mut V, Option<&'a mut P>);
+    type IntoIter = IterMut<'a, V, P>;
+
+    #[inline(always)]
+    fn into_iter(self) -> Self::IntoIter { self.iter_mut() }
+}
+
+// Conversion
+impl<V, P: Default, I: IntoIterator<Item = V>> From<I> for PunctuatedNonEmpty<V, P> {
+    /// NOTE: Will panic if there are no elements in `value`.
+    #[inline(always)]
+    #[track_caller]
+    fn from(value: I) -> Self { Self::from_iter(value) }
+}
+impl<V, P: Default> FromIterator<V> for PunctuatedNonEmpty<V, P> {
+    /// NOTE: Will panic if there are no elements in `iter`.
+    #[inline]
+    #[track_caller]
+    fn from_iter<T: IntoIterator<Item = V>>(iter: T) -> Self {
+        // Get the first element
+        let mut iter = iter.into_iter();
+        let first = iter.next().unwrap_or_else(|| panic!("Cannot collect empty iterator into PunctuatedNonEmpty"));
+
+        // Build self and add the rest
+        let size_hint = iter.size_hint();
+        let mut punct = PunctuatedNonEmpty::with_capacity(size_hint.1.unwrap_or(size_hint.0), first);
+        punct.extend(iter);
+        punct
+    }
+}
+impl<V, P> FromIterator<(V, Option<P>)> for PunctuatedNonEmpty<V, P> {
+    /// NOTE: Will panic if there are no elements in `iter`.
+    #[track_caller]
+    fn from_iter<T: IntoIterator<Item = (V, Option<P>)>>(iter: T) -> Self {
+        // Conjure up the iterator
+        let mut iter = iter.into_iter();
+        let mut i: usize = 0;
+        if let Some((v, mut p)) = iter.next() {
+            // Build the punctuated
+            let size_hint: (usize, Option<usize>) = iter.size_hint();
+            let mut punct = PunctuatedNonEmpty::with_capacity(size_hint.1.unwrap_or(size_hint.0), v);
+            for (v, newp) in iter {
+                i += 1;
+
+                // We know we need a p
+                punct.push_punct(p.unwrap_or_else(|| panic!("Missing punctuation before non-last value at position {i}")));
+
+                // Add the value and carry the punctuation
+                // SAFETY: We just pushed a punctuation, meaning it's always safe to push the value
+                unsafe { punct.push_value_unchecked(v) };
+                p = newp;
+            }
+            // The last one may be optional
+            if let Some(p) = p {
+                punct.push_punct(p);
+            }
+            punct
+        } else {
+            panic!("Cannot collect empty iterator into PunctuatedNonEmpty");
+        }
+    }
+}
+
+
+
+
+
+/***** TESTS *****/
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remove() {
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", None)]);
+        assert_eq!(punct.remove(0), ("value0", Some("punct0")));
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value1", None)]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", None)]);
+        assert_eq!(punct.remove(1), ("value1", None));
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct =
+            PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", Some("punct2"))]);
+        assert_eq!(punct.remove(0), ("value0", Some("punct0")));
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value1", Some("punct1")), ("value2", Some("punct2"))]));
+        assert_eq!(punct.remove(0), ("value1", Some("punct1")));
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value2", Some("punct2"))]));
+
+        let mut punct =
+            PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", Some("punct2"))]);
+        assert_eq!(punct.remove(1), ("value1", Some("punct1")));
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0")), ("value2", Some("punct2"))]));
+        assert_eq!(punct.remove(1), ("value2", Some("punct2")));
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct =
+            PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", Some("punct2"))]);
+        assert_eq!(punct.remove(2), ("value2", Some("punct2")));
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0")), ("value1", Some("punct1"))]));
+        assert_eq!(punct.remove(0), ("value0", Some("punct0")));
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value1", Some("punct1"))]));
+    }
+
+    #[test]
+    fn remove_range() {
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::new("value0");
+        punct.remove_range(1..1);
+        assert_eq!(punct, PunctuatedNonEmpty::new("value0"));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0"))]);
+        punct.remove_range(1..1);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", None)]);
+        punct.remove_range(1..2);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1"))]);
+        punct.remove_range(1..1);
+        punct.remove_range(1..2);
+        punct.remove_range(1..1);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", None)]);
+        punct.remove_range(1..1);
+        punct.remove_range(1..2);
+        punct.remove_range(1..2);
+        punct.remove_range(1..1);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", None)]);
+        punct.remove_range(1..);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", None)]);
+        punct.remove_range(0..1);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value1", Some("punct1")), ("value2", None)]));
+    }
+
+    #[test]
+    fn drain() {
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::new("value0");
+        assert_eq!(punct.drain(1..1).collect::<Vec<_>>(), Vec::new());
+        assert_eq!(punct, PunctuatedNonEmpty::new("value0"));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0"))]);
+        assert_eq!(punct.drain(1..1).collect::<Vec<_>>(), Vec::new());
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", None)]);
+        assert_eq!(punct.drain(1..2).collect::<Vec<_>>(), vec![("value1", None)]);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1"))]);
+        assert_eq!(punct.drain(1..1).collect::<Vec<_>>(), Vec::new());
+        assert_eq!(punct.drain(1..2).collect::<Vec<_>>(), vec![("value1", Some("punct1"))]);
+        assert_eq!(punct.drain(1..1).collect::<Vec<_>>(), Vec::new());
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", None)]);
+        assert_eq!(punct.drain(1..1).collect::<Vec<_>>(), Vec::new());
+        assert_eq!(punct.drain(1..2).collect::<Vec<_>>(), vec![("value1", Some("punct1"))]);
+        assert_eq!(punct.drain(1..2).collect::<Vec<_>>(), vec![("value2", None)]);
+        assert_eq!(punct.drain(1..1).collect::<Vec<_>>(), Vec::new());
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", None)]);
+        assert_eq!(punct.drain(1..).collect::<Vec<_>>(), vec![("value1", Some("punct1")), ("value2", None)]);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value0", Some("punct0"))]));
+
+        let mut punct = PunctuatedNonEmpty::<&str, &str>::from_iter([("value0", Some("punct0")), ("value1", Some("punct1")), ("value2", None)]);
+        assert_eq!(punct.drain(0..1).collect::<Vec<_>>(), vec![("value0", Some("punct0"))]);
+        assert_eq!(punct, PunctuatedNonEmpty::from_iter([("value1", Some("punct1")), ("value2", None)]));
+    }
 }

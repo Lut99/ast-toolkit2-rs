@@ -115,7 +115,7 @@ mod tests {
     }
 
     #[test]
-    fn test_serde_nontrailing() {
+    fn serde_nontrailing() {
         assert_serde!(Punctuated::new(), "[]");
         assert_serde!(Punctuated::from(["Hello"]), "[\"Hello\"]");
         assert_serde!(Punctuated::from_iter([("Hello", Some(',')), ("world", None)]), "[\"Hello\",\",\",\"world\"]");
