@@ -68,15 +68,14 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
                 let parser = || -> ::std::result::Result<(Self, ::ast_toolkit2::nibble::Slice<::std::primitive::u8>), ::ast_toolkit2::nibble::error::NibbleError<Self::Formatter, #err_ty>> {
                     ::std::result::Result::Ok({ #parse_impl })
                 };
-                let not_enough_temp = match parser() {
+                match parser() {
                     ::std::result::Result::Ok(res) => return ::std::result::Result::Ok(res),
-                    ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Unmatched(_, _)) => ::std::option::Option::None,
-                    ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::NotEnough(_, needed, loc)) => ::std::option::Option::Some((needed, loc)),
+                    ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Unmatched(_, _)) => {},
+                    ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::NotEnough(_, needed, loc)) => {
+                        ::ast_toolkit2::nibble::macros::merge_not_enough(&mut not_enough, (needed, loc));
+                    },
                     #[allow(unreachable_code)]
                     ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Error(err)) => return ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Error(#err_constr)),
-                };
-                if not_enough.is_none() || not_enough_temp.is_some() {
-                    not_enough = not_enough_temp;
                 }
             });
 
