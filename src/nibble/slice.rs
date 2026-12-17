@@ -210,12 +210,19 @@ impl<'a, T> Slice<'a, T> {
     /// Note that you can only slice at the _head_ of the slice.
     ///
     /// # Arguments
-    /// - `range`: A [`RangeFrom`] deciding from where to slice onwards.
+    /// - `range`: A [`RangeFrom`] deciding from where to slice onwards. Note that, if this would
+    ///   go beyond the range of the slice, it is clipped to be empty at the end instead.
     ///
     /// # Returns
     /// A new [`Slice`] that a subset of this slice.
     #[inline]
-    pub const fn slice(self, range: RangeFrom<usize>) -> Self { Self { slice: self.slice, offset: self.offset + range.start, id: self.id } }
+    pub const fn slice(self, range: RangeFrom<usize>) -> Self {
+        let mut offset = self.offset + range.start;
+        if offset > self.slice.len() {
+            offset = self.slice.len();
+        };
+        Self { slice: self.slice, offset, id: self.id }
+    }
 
     /// Returns the head of this slice separately and a new Slice encoding the rest.
     ///
