@@ -10,7 +10,7 @@ use std::fmt::{self, Display, Result as FResult};
 
 use super::super::punctuated::Punctuated;
 use super::PunctuatedNonEmpty;
-use crate::nibble::error::{NibbleError, ResultExt as _};
+use crate::nibble::error::{Needed, NibbleError, ResultExt as _};
 use crate::nibble::parsers::atleast::Collection;
 use crate::nibble::{Parsable, Slice};
 
@@ -63,7 +63,11 @@ impl<V: Parsable<E>, P: Parsable<E>, E> Parsable<E> for PunctuatedNonEmpty<V, P>
 
         // Assert it exists
         if inner.is_empty() {
-            return Err(NibbleError::Unmatched(Self::expects(), input.error_loc()));
+            if rem.is_empty() {
+                return Err(NibbleError::NotEnough(Self::expects(), Needed::Unknown, input.error_loc()));
+            } else {
+                return Err(NibbleError::Unmatched(Self::expects(), input.error_loc()));
+            }
         }
 
         // Then just return
@@ -156,7 +160,7 @@ mod tests {
         );
         assert_eq!(
             PunctuatedNonEmpty::<Foo, Comma>::parse(input4),
-            Err(NibbleError::Unmatched(PunctNonEmptyFormatter("\"foo\"", "\",\""), Loc::encapsulate_range(0, 0..0)))
+            Err(NibbleError::NotEnough(PunctNonEmptyFormatter("\"foo\"", "\",\""), Needed::Unknown, Loc::encapsulate_range(0, 0..0)))
         );
         assert_eq!(
             PunctuatedNonEmpty::<Foo, Comma>::parse(input5),
