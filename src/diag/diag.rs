@@ -9,6 +9,7 @@
 use super::Diagnostic;
 use super::annots::{Annotation, Severity};
 use super::themes::Theme;
+use crate::loc::Loc;
 
 
 /***** LIBRARY *****/
@@ -213,4 +214,30 @@ impl<E> Diag<E> {
 impl<E: Clone> Diagnostic<E> for Diag<E> {
     #[inline(always)]
     fn as_diag(&self) -> Diag<E> { self.clone() }
+}
+
+// Conversion
+impl<E> Diag<E> {
+    /// Turns this Diag into a list of [`Annotation`]s and extra notes.
+    ///
+    /// This is useful if you want to put all of this Diag's information attached to another's.
+    ///
+    /// # Returns
+    /// A tuple of all annotations and all notes to add to the parent diag.
+    pub fn into_annots(self) -> (Vec<Annotation<E>>, Vec<String>) {
+        let Self { theme: _, sev, code, msg, notes, annots } = self;
+
+        // Build the annotations
+        let mut res = Vec::with_capacity(1 + annots.len());
+        res.push(Annotation {
+            repl: None,
+            msg: Some(format!("{}{msg}", if let Some(code) = code { format!("[{code}] ") } else { String::new() })),
+            sev,
+            loc: Loc::new(),
+        });
+        res.extend(annots);
+
+        // Return!
+        (res, notes)
+    }
 }
