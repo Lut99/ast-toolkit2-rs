@@ -5,8 +5,10 @@
 //!   
 //
 
+use std::borrow::Cow;
 use std::fmt;
 use std::hash::{BuildHasher, RandomState};
+use std::path::{Component, Path, PathBuf};
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -39,6 +41,44 @@ fn get_slice<'s, 'r>(source: &'s Source<'r>, range: impl Into<Range>) -> &'s [u8
 
 
 
+/// Implementation of [`Utf8Renderer::relative_path_fmt`] that doesn't depend on [`Utf8Renderer`]'s
+/// generics.
+fn relative_path_fmt(name: &str) -> Cow<'_, str> {
+    let pname = Path::new(name);
+    if let Ok(pname) = pname.canonicalize() {
+        // It's an existing path! Attempt to get the (canonicalized) CWD
+        let cwd = match std::env::current_dir() {
+            Ok(cwd) => cwd,
+            Err(_) => return Cow::Borrowed(name),
+        };
+        let cwd = match cwd.canonicalize() {
+            Ok(cwd) => cwd,
+            Err(_) => return Cow::Borrowed(name),
+        };
+
+        // Find the common prefix part
+        let pname = pname.components().collect::<Vec<Component>>();
+        let cwd = cwd.components().collect::<Vec<Component>>();
+        let mut i: usize = 0;
+        while pname.get(i) == cwd.get(i) {
+            i += 1;
+        }
+
+        // `i` points to EITHER the first component where they differ, OR the end of either of them
+        if i == cwd.len() {
+            // Neat, that's precisely what we were hoping for! Return the relative path
+            Cow::Owned([Component::CurDir].into_iter().chain(pname).collect::<PathBuf>().to_string_lossy().into_owned())
+        } else {
+            // They differ. Join them into one path
+            Cow::Owned(cwd.into_iter().map(|_| Component::ParentDir).chain(pname).collect::<PathBuf>().to_string_lossy().into_owned())
+        }
+    } else {
+        Cow::Borrowed(name)
+    }
+}
+
+
+
 
 
 /***** LIBRARY *****/
@@ -46,17 +86,59 @@ fn get_slice<'s, 'r>(source: &'s Source<'r>, range: impl Into<Range>) -> &'s [u8
 pub struct Utf8Renderer<'s, 'r, R = RandomState> {
     max_line_width: usize,
     sources: &'s Sources<'r, R>,
+    name_fmt: Box<dyn for<'a> Fn(&'a str) -> Cow<'a, str>>,
 }
 
 // Constructors
 impl<'s, 'r, R> Utf8Renderer<'s, 'r, R> {
     /// Constructor for the Utf8Renderer.
     ///
+    /// This version will automatically decide to make existing paths relative to the CWD.
+    /// Call [`Utf8Renderer::with_name_fmt()`] to do something else.
+    ///
     /// # Arguments
     /// - `max_line_width`: The maximum line width to render.
     /// - `sources`: A [`Sources]` able to map source IDs to actual texts.
     #[inline(always)]
-    pub const fn new(max_line_width: usize, sources: &'s Sources<'r, R>) -> Self { Self { max_line_width, sources } }
+    pub fn new(max_line_width: usize, sources: &'s Sources<'r, R>) -> Self { Self::with_name_fmt(max_line_width, sources, relative_path_fmt) }
+
+    /// Constructor for the Utf8Renderer where you get to device how to show paths.
+    ///
+    /// # Arguments
+    /// - `max_line_width`: The maximum line width to render.
+    /// - `sources`: A [`Sources]` able to map source IDs to actual texts.
+    /// - `name_fmt`: A function taking a `name` of a source and potentially transforms it before
+    ///   showing the name. See, for example, [`Utf8Renderer::relative_path_fmt`].
+    #[inline]
+    pub fn with_name_fmt(max_line_width: usize, sources: &'s Sources<'r, R>, name_fmt: impl 'static + for<'a> Fn(&'a str) -> Cow<'a, str>) -> Self {
+        Self { max_line_width, sources, name_fmt: Box::new(name_fmt) }
+    }
+}
+
+// Formatters
+impl<'s, 'r> Utf8Renderer<'s, 'r, ()> {
+    /// Helper function that takes the name of a source and does nothing with it.
+    ///
+    /// Used when you don't want any special formatting in [`Utf8Renderer::new()`].
+    ///
+    /// # Arguments
+    /// - `name`: The name to (not) change.
+    ///
+    /// # Returns
+    /// `name`.
+    #[inline(always)]
+    pub const fn identity_fmt(name: &str) -> Cow<'_, str> { Cow::Borrowed(name) }
+
+    /// Helper function that takes the name of a source and makes, if it's an existing path, it
+    /// relative to the current working directory.
+    ///
+    /// # Returns
+    /// The given `name`, unless it happens to be an existing path - then it's changed to be
+    /// relative to CWD instead.
+    ///
+    /// If we failed to get the CWD, the name is returned as-is too.
+    #[inline(always)]
+    pub fn relative_path_fmt(name: &str) -> Cow<'_, str> { relative_path_fmt(name) }
 }
 
 // Auxillary
@@ -290,8 +372,9 @@ impl<'s, 'r, R: BuildHasher> Renderer<u8> for Utf8Renderer<'s, 'r, R> {
 
             // Skip the snippet if there are no annotations
             let name: &str = self.sources.get_name_of(snip.source_id).unwrap();
+            let name: Cow<str> = (self.name_fmt)(name);
             if snip.annots.is_empty() {
-                message.write_unannot_snippet(name)?;
+                message.write_unannot_snippet(&name)?;
                 continue;
             }
 

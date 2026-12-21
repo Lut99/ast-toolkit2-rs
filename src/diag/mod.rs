@@ -133,7 +133,9 @@ mod tests {
             .with_annot(Annotation::error(Loc::encapsulate_range(id1, ..13)))
             .with_annot(Annotation::suggestion(Loc::encapsulate_range(id1, ..5)).with_replace(b"Goodbye"))
             .with_note("Remember this");
-        let sdiag = diag.display(Utf8Renderer::new(100, &sources)).to_string();
+        // NOTE: We use the `identity_fmt` here to ensure we can't accidentally find an existing
+        // file and get a relative path or whatever.
+        let sdiag = diag.display(Utf8Renderer::with_name_fmt(100, &sources, Utf8Renderer::identity_fmt)).to_string();
         println!("{sdiag}");
         assert_eq!(
             sdiag,
@@ -156,7 +158,7 @@ suggestion: Consider this instead
         let diag = Diag::<u8>::error("Two seperate lines are the problem")
             .with_annot(Annotation::error(Loc::encapsulate_range(id2, ..13)))
             .with_annot(Annotation::error(Loc::encapsulate_range(id2, 29..46)));
-        let sdiag = diag.display(Utf8Renderer::new(100, &sources)).to_string();
+        let sdiag = diag.display(Utf8Renderer::with_name_fmt(100, &sources, Utf8Renderer::identity_fmt)).to_string();
         println!("{sdiag}");
         assert_eq!(
             sdiag,
@@ -175,7 +177,7 @@ suggestion: Consider this instead
         let diag = Diag::<u8>::error("Two, more seperate lines are the problem")
             .with_annot(Annotation::error(Loc::encapsulate_range(id2, ..13)))
             .with_annot(Annotation::error(Loc::encapsulate_range(id2, 47..60)));
-        let sdiag = diag.display(Utf8Renderer::new(100, &sources)).to_string();
+        let sdiag = diag.display(Utf8Renderer::with_name_fmt(100, &sources, Utf8Renderer::identity_fmt)).to_string();
         println!("{sdiag}");
         assert_eq!(
             sdiag,
@@ -195,7 +197,7 @@ suggestion: Consider this instead
         let diag = Diag::<u8>::error("Two, way more seperate lines are the problem")
             .with_annot(Annotation::error(Loc::encapsulate_range(id2, ..13)))
             .with_annot(Annotation::error(Loc::encapsulate_range(id2, 61..78)));
-        let sdiag = diag.display(Utf8Renderer::new(100, &sources)).to_string();
+        let sdiag = diag.display(Utf8Renderer::with_name_fmt(100, &sources, Utf8Renderer::identity_fmt)).to_string();
         println!("{sdiag}");
         assert_eq!(
             sdiag,
