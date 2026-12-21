@@ -174,7 +174,7 @@ suggestion: Consider this instead
 
         let diag = Diag::<u8>::error("Two, more seperate lines are the problem")
             .with_annot(Annotation::error(Loc::encapsulate_range(id2, ..13)))
-            .with_annot(Annotation::error(Loc::encapsulate_range(id2, 47..59)));
+            .with_annot(Annotation::error(Loc::encapsulate_range(id2, 47..60)));
         let sdiag = diag.display(Utf8Renderer::new(100, &sources)).to_string();
         println!("{sdiag}");
         assert_eq!(
@@ -194,7 +194,7 @@ suggestion: Consider this instead
 
         let diag = Diag::<u8>::error("Two, way more seperate lines are the problem")
             .with_annot(Annotation::error(Loc::encapsulate_range(id2, ..13)))
-            .with_annot(Annotation::error(Loc::encapsulate_range(id2, 60..77)));
+            .with_annot(Annotation::error(Loc::encapsulate_range(id2, 61..78)));
         let sdiag = diag.display(Utf8Renderer::new(100, &sources)).to_string();
         println!("{sdiag}");
         assert_eq!(

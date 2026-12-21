@@ -83,23 +83,25 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
         // Find the last possible range end and get the source text up to that point
         let source = self.sources.get(source_id).unwrap();
         let source_len = source.len();
-        let total_end = ranges.iter().map(|(_, r)| r.pos + r.len.fixed_or(source_len.saturating_sub(r.pos))).max().unwrap_or(0);
+        let total_end = ranges.iter().map(|(_, r)| r.len.fixed_map(|len| r.pos + len).fixed_or(source_len)).max().unwrap_or(0);
         let text: &[u8] = get_slice(source, ..total_end);
         let stext = String::from_utf8_lossy(text);
 
-        // Go through the source text and split ranges are we encounted them
+        // Go through the source text and split ranges as we encounted them
         let mut res: Vec<Vec<(u64, (usize, usize))>> = (0..ranges.len()).map(|_| Vec::new()).collect();
         let mut ranges_buf: Vec<(usize, Range)> = Vec::with_capacity(ranges.len());
         let mut doing: Vec<(usize, u64, usize, u64)> = Vec::with_capacity(ranges.len());
         let mut doing_buf: Vec<(usize, u64, usize, u64)> = Vec::with_capacity(ranges.len());
         let mut line: u64 = 1;
         let mut col: usize = 0;
-        for (i, c) in stext.graphemes(true).enumerate() {
+        for (i, c) in stext.grapheme_indices(true) {
             // Consider adding new ranges to track
             ranges_buf.clear();
             for (pos, range) in ranges.drain(..) {
-                if range.pos == i as u64 {
-                    doing.push((pos, line, col, range.len.fixed_or(source_len.saturating_sub(range.pos))));
+                // NOTE: Because graphemes may be multiple bytes, if the range starts halfway
+                // somehow, we may have skipped over the start of the range.
+                if i as u64 >= range.pos {
+                    doing.push((pos, line, col, range.len.fixed_map(|len| range.pos + len).fixed_or(source_len)));
                     continue;
                 }
                 ranges_buf.push((pos, range));
@@ -108,13 +110,12 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
 
             // Process all ranges that are being tracked
             doing_buf.clear();
-            for (pos, line, start, mut len) in doing.drain(..) {
-                len -= 1;
-                if len == 0 {
-                    res[pos].push((line, (start, col - start + 1)));
+            for (pos, line, start, end) in doing.drain(..) {
+                if i as u64 >= end {
+                    res[pos].push((line, (start, col - start)));
                     continue;
                 }
-                doing_buf.push((pos, line, start, len));
+                doing_buf.push((pos, line, start, end));
             }
             std::mem::swap(&mut doing, &mut doing_buf);
 
@@ -122,7 +123,7 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
             if c == "\r\n" || c == "\n" {
                 // Linebreak all still-in-progress ranges
                 for (pos, line, start, _) in &mut doing {
-                    res[*pos].push((*line, (*start, col - *start + 1)));
+                    res[*pos].push((*line, (*start, col - *start)));
                     *line += 1;
                     *start = 0;
                 }
@@ -137,7 +138,7 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
 
         // Flush remaining items
         for (pos, line, start, _) in doing {
-            res[pos].push((line, (start, col - start + 1)));
+            res[pos].push((line, (start, col - start)));
         }
 
         // Done
@@ -419,7 +420,7 @@ mod tests {
     use crate::loc::Length;
 
     #[test]
-    fn test_utf8_renderer_range_to_2d() {
+    fn range_to_2d() {
         // Prepare an example source text
         let mut sources = Sources::new();
         let id: u64 = sources.add_bytes("ex1", b"Hello, world!\nHallo, wereld!\nGuten tag, werld!\n").id();
@@ -434,23 +435,34 @@ mod tests {
         let range = Range { pos: 14, len: Length::Fixed(14) };
         assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(2, (0, 14))]]);
         let range = Range { pos: 11, len: Length::Fixed(17) };
-        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (11, 3)), (2, (0, 14))]]);
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (11, 2)), (2, (0, 14))]]);
         let range = Range { pos: 11, len: Length::Fixed(35) };
-        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (11, 3)), (2, (0, 15)), (3, (0, 17))]]);
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (11, 2)), (2, (0, 14)), (3, (0, 17))]]);
         let range = Range { pos: 0, len: Length::Indefinite };
-        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 14)), (2, (0, 15)), (3, (0, 18))]]);
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 13)), (2, (0, 14)), (3, (0, 17)), (4, (0, 0))]]);
         let range = Range { pos: 11, len: Length::Indefinite };
-        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (11, 3)), (2, (0, 15)), (3, (0, 18))]]);
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (11, 2)), (2, (0, 14)), (3, (0, 17)), (4, (0, 0))]]);
         let ranges = [Range { pos: 0, len: Length::Fixed(13) }, Range { pos: 29, len: Length::Fixed(17) }];
         assert_eq!(layouter.range_to_2d(id, ranges), vec![vec![(1, (0, 13))], vec![(3, (0, 17))]]);
         let range = Range { pos: 0, len: Length::Fixed(47) };
-        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 14)), (2, (0, 15)), (3, (0, 18))]]);
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 13)), (2, (0, 14)), (3, (0, 17)), (4, (0, 0))]]);
         let range = Range { pos: 0, len: Length::Fixed(48) };
-        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 14)), (2, (0, 15)), (3, (0, 18)), (4, (0, 1))]]);
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 13)), (2, (0, 14)), (3, (0, 17)), (4, (0, 0))]]);
 
         let range = Range { pos: 0, len: Length::Fixed(0) };
         assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(1, (0, 1))]]);
         let ranges = [Range { pos: 1, len: Length::Fixed(0) }, Range { pos: 0, len: Length::Fixed(3) }];
         assert_eq!(layouter.range_to_2d(id, ranges), vec![vec![(1, (1, 1))], vec![(1, (0, 3))]]);
+    }
+
+    #[test]
+    fn range_to_2d_nonascii() {
+        // Prepare an example source text with complex characters
+        let mut sources = Sources::new();
+        let id: u64 = sources.add_bytes("ex1", "Money\nMoney €\nMoney\n".as_bytes()).id();
+        let layouter = Utf8Renderer::new(100, &sources);
+
+        let range = Range { pos: 16, len: Length::Fixed(1) };
+        assert_eq!(layouter.range_to_2d(id, vec![range]), vec![vec![(3, (0, 1))]]);
     }
 }
