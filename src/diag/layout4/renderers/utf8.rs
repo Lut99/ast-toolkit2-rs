@@ -41,40 +41,46 @@ fn get_slice<'s, 'r>(source: &'s Source<'r>, range: impl Into<Range>) -> &'s [u8
 
 
 
+/// Internals of [`relative_path_fmt()`] that doesn't interact with the IO/FS for testing.
+fn _relative_path_fmt(cwd: PathBuf, name: PathBuf) -> String {
+    // Find the common prefix part
+    let mut name = name.components().peekable();
+    let mut cwd = cwd.components().peekable();
+    while name.peek() == cwd.peek() {
+        name.next();
+        cwd.next();
+    }
+
+    // `i` points to EITHER the first component where they differ, OR the end of either of them
+    if cwd.peek().is_none() {
+        // Neat, that's precisely what we were hoping for! Return the relative path
+        [Component::CurDir].into_iter().chain(name).collect::<PathBuf>().to_string_lossy().into_owned()
+    } else {
+        // They differ. Join them into one path
+        cwd.into_iter().map(|_| Component::ParentDir).chain(name).collect::<PathBuf>().to_string_lossy().into_owned()
+    }
+}
+
 /// Implementation of [`Utf8Renderer::relative_path_fmt`] that doesn't depend on [`Utf8Renderer`]'s
 /// generics.
+#[inline]
 fn relative_path_fmt(name: &str) -> Cow<'_, str> {
+    // First, canonicalize the path
     let pname = Path::new(name);
-    if let Ok(pname) = pname.canonicalize() {
-        // It's an existing path! Attempt to get the (canonicalized) CWD
-        let cwd = match std::env::current_dir() {
-            Ok(cwd) => cwd,
-            Err(_) => return Cow::Borrowed(name),
-        };
-        let cwd = match cwd.canonicalize() {
-            Ok(cwd) => cwd,
-            Err(_) => return Cow::Borrowed(name),
-        };
+    let Ok(pname) = pname.canonicalize() else { return Cow::Borrowed(name) };
 
-        // Find the common prefix part
-        let pname = pname.components().collect::<Vec<Component>>();
-        let cwd = cwd.components().collect::<Vec<Component>>();
-        let mut i: usize = 0;
-        while pname.get(i) == cwd.get(i) {
-            i += 1;
-        }
+    // Our job is to get the CWD
+    let cwd = match std::env::current_dir() {
+        Ok(cwd) => cwd,
+        Err(_) => return Cow::Borrowed(name),
+    };
+    let cwd = match cwd.canonicalize() {
+        Ok(cwd) => cwd,
+        Err(_) => return Cow::Borrowed(name),
+    };
 
-        // `i` points to EITHER the first component where they differ, OR the end of either of them
-        if i == cwd.len() {
-            // Neat, that's precisely what we were hoping for! Return the relative path
-            Cow::Owned([Component::CurDir].into_iter().chain(pname).collect::<PathBuf>().to_string_lossy().into_owned())
-        } else {
-            // They differ. Join them into one path
-            Cow::Owned(cwd.into_iter().map(|_| Component::ParentDir).chain(pname).collect::<PathBuf>().to_string_lossy().into_owned())
-        }
-    } else {
-        Cow::Borrowed(name)
-    }
+    // Pass to the logic
+    Cow::Owned(_relative_path_fmt(cwd, pname))
 }
 
 
@@ -501,6 +507,15 @@ impl<'s, 'r, R: BuildHasher> Renderer<u8> for Utf8Renderer<'s, 'r, R> {
 mod tests {
     use super::*;
     use crate::loc::Length;
+
+    #[test]
+    fn relative_path_fmt() {
+        assert_eq!(_relative_path_fmt("/home/foo".into(), "/home/foo/source.txt".into()), "./source.txt");
+        assert_eq!(_relative_path_fmt("/home/foo".into(), "/home/foo/bar/source.txt".into()), "./bar/source.txt");
+        assert_eq!(_relative_path_fmt("/home/foo".into(), "/home/source.txt".into()), "../source.txt");
+        assert_eq!(_relative_path_fmt("/home/foo".into(), "/source.txt".into()), "../../source.txt");
+        assert_eq!(_relative_path_fmt("/home/foo".into(), "/root/source.txt".into()), "../../root/source.txt");
+    }
 
     #[test]
     fn range_to_2d() {
