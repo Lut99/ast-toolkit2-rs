@@ -225,19 +225,21 @@ impl<E> Diag<E> {
     /// # Returns
     /// A tuple of all annotations and all notes to add to the parent diag.
     pub fn into_annots(self) -> (Vec<Annotation<E>>, Vec<String>) {
-        let Self { theme: _, sev, code, msg, notes, annots } = self;
+        let Self { theme: _, sev, code, msg, notes, mut annots } = self;
 
         // Build the annotations
-        let mut res = Vec::with_capacity(1 + annots.len());
-        res.push(Annotation {
-            repl: None,
-            msg: Some(format!("{}{msg}", if let Some(code) = code { format!("[{code}] ") } else { String::new() })),
-            sev,
-            loc: Loc::new(),
-        });
-        res.extend(annots);
+        let msg = Some(format!("{}{msg}", if let Some(code) = code { format!("[{code}] ") } else { String::new() }));
+        if let Some(annot) = annots.first_mut()
+            && annot.msg.is_none()
+        {
+            // We can just inject the message here
+            annot.msg = msg;
+        } else {
+            // Inject it as a new annotation
+            annots.insert(0, Annotation { repl: None, msg, sev, loc: Loc::new() });
+        }
 
         // Return!
-        (res, notes)
+        (annots, notes)
     }
 }
