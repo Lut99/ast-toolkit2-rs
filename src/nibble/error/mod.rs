@@ -189,7 +189,7 @@ impl<F: Display, E: Display> Display for NibbleError<F, E> {
     #[inline]
     fn fmt(&self, f: &mut Formatter<'_>) -> FResult {
         match self {
-            Self::Unmatched(fmt, _) => Display::fmt(fmt, f),
+            Self::Unmatched(fmt, _) => write!(f, "Expected {fmt}"),
             Self::NotEnough(fmt, Needed::Bounded(min, max), _) if min == max => {
                 write!(f, "Unexpected end of input (expected {min} occurrence(s) of {fmt})")
             },
