@@ -77,6 +77,18 @@ impl<'w> Formatter<'w> {
 
 // Indentation
 impl<'w> Formatter<'w> {
+    /// Returns the current level of indentation.
+    ///
+    /// Every level will print the _entire_ [`INDENT`] once (i.e., for the number of spaces, do the
+    /// returned number times the length of te constant).
+    ///
+    /// # Returns
+    /// The number of currently applied indentation levels.
+    #[inline]
+    pub const fn indent(&self) -> usize { self.indent }
+
+
+
     /// Runs a piece of code with some indentation set.
     ///
     /// This is anagolous to calling [`Formatter::add_indent()`], run the given code, then call
