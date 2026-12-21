@@ -47,9 +47,13 @@ pub mod __private {
 /***** HELPER MACROS *****/
 macro_rules! visit_ptr_impl {
     ($ty:ty) => {
-        impl<T: ?Sized + Visit> Visit for $ty {
+        impl<T: Visit> Visit for $ty {
             #[inline(always)]
-            fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result { <T as Visit>::visit(self, visitor) }
+            fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result {
+                // NOTE: Don't forget to alternate, or the visitor won't get the chance to catch the
+                // nested value!
+                visitor.visit::<T>(self)
+            }
         }
     };
 }
@@ -241,7 +245,11 @@ impl VisitMut for () {
 // Pointer-like impls
 impl<T: VisitMut> VisitMut for Box<T> {
     #[inline(always)]
-    fn visit_mut<V: VisitorMut>(&mut self, visitor: &mut V) -> V::Result { <T as VisitMut>::visit_mut(self, visitor) }
+    fn visit_mut<V: VisitorMut>(&mut self, visitor: &mut V) -> V::Result {
+        // NOTE: Don't forget to alternate, or the visitor won't get the chance to catch the
+        // nested value!
+        visitor.visit_mut::<T>(self)
+    }
 }
 
 

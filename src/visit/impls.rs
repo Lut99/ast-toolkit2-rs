@@ -18,7 +18,9 @@ macro_rules! collection_impl {
             fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result {
                 let mut res: V::Result = Initializable::init();
                 for node in self {
-                    res.compose_with(visitor.visit(node));
+                    // NOTE: Don't forget to alternate, or the visitor won't get the chance to
+                    // catch the nested value!
+                    res.compose_with(visitor.visit::<T>(node));
                 }
                 res
             }
@@ -30,7 +32,9 @@ macro_rules! collection_impl {
             fn visit_mut<V: VisitorMut>(&mut self, visitor: &mut V) -> V::Result {
                 let mut res: V::Result = Initializable::init();
                 for node in self {
-                    res.compose_with(visitor.visit_mut(node));
+                    // NOTE: Don't forget to alternate, or the visitor won't get the chance to
+                    // catch the nested value!
+                    res.compose_with(visitor.visit_mut::<T>(node));
                 }
                 res
             }
@@ -54,7 +58,9 @@ macro_rules! collection_impl {
 impl<T: 'static + Visit> Visit for Option<T> {
     fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result {
         match self {
-            Some(node) => visitor.visit(node),
+            // NOTE: Don't forget to alternate, or the visitor won't get the chance to catch the
+            // nested value!
+            Some(node) => visitor.visit::<T>(node),
             None => Initializable::init(),
         }
     }
@@ -63,7 +69,9 @@ impl<T: 'static + VisitMut> VisitMut for Option<T> {
     #[inline]
     fn visit_mut<V: VisitorMut>(&mut self, visitor: &mut V) -> V::Result {
         match self {
-            Some(node) => visitor.visit_mut(node),
+            // NOTE: Don't forget to alternate, or the visitor won't get the chance to catch the
+            // nested value!
+            Some(node) => visitor.visit_mut::<T>(node),
             None => Initializable::init(),
         }
     }
@@ -77,8 +85,10 @@ impl<K: 'static + Visit, E: 'static + Visit> Visit for HashMap<K, E> {
     fn visit<V: Visitor>(&self, visitor: &mut V) -> V::Result {
         let mut res: V::Result = Initializable::init();
         for (key, elem) in self {
-            res.compose_with(visitor.visit(key));
-            res.compose_with(visitor.visit(elem));
+            // NOTE: Don't forget to alternate, or the visitor won't get the chance to catch the
+            // nested value!
+            res.compose_with(visitor.visit::<K>(key));
+            res.compose_with(visitor.visit::<E>(elem));
         }
         res
     }
