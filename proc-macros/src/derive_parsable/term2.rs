@@ -10,6 +10,7 @@ use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::{Error, Expr, ExprLit, Ident, Lit, LitStr};
 
+use super::Complete;
 use super::attrs::StructAttribute;
 use super::aux::{ExtraPath, FieldInfo, StructTy};
 
@@ -64,8 +65,8 @@ impl<'a> ToTokens for ExpectsImpl<'a> {
 }
 
 /// Generates the parser implementation for [`TermImpl`].
-pub struct ParseImpl<'a, 'b, 'f>(Option<&'a Ident>, &'b TermImpl<'f>);
-impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
+pub struct ParseImpl<'a, 'b, 'c, 'f>(Option<&'a Ident>, &'b TermImpl<'c, 'f>);
+impl<'a, 'b, 'c, 'f> ToTokens for ParseImpl<'a, 'b, 'c, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         let expects = &self.1.expects_impl();
@@ -81,6 +82,9 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
                 let (loc, rem) = ::ast_toolkit2::nibble::macros::parse::parse_term_punct_impl(#expects, #term, rem)?;
             });
         }
+
+        // Inject the completeness
+        self.1.complete.to_tokens(tokens);
 
         // Write the correct constructor
         let extra_path = ExtraPath(self.0);
@@ -102,7 +106,8 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
 
 /***** LIBRARY *****/
 /// Helper struct for generating terminal parsers.
-pub struct TermImpl<'f> {
+pub struct TermImpl<'c, 'f> {
+    complete: Complete<'c>,
     expects: &'f Expr,
     term: &'f Expr,
     sepcheck: Option<&'f Expr>,
@@ -110,7 +115,7 @@ pub struct TermImpl<'f> {
 }
 
 // Constructors
-impl<'f> TermImpl<'f> {
+impl<'c, 'f> TermImpl<'c, 'f> {
     /// Constructor for a TermImpl.
     ///
     /// # Arguments
@@ -118,7 +123,12 @@ impl<'f> TermImpl<'f> {
     ///   TermImpl.
     /// - `fields`: The set of [`Fields`] of the variant/struct to generate for.
     #[inline]
-    pub fn new<A: StructAttribute>(attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Option<Self>, Error> {
+    pub fn new<A: StructAttribute>(
+        complete: Complete<'c>,
+        attrs: &'f [A],
+        struct_ty: StructTy,
+        fields: &'f [FieldInfo],
+    ) -> Result<Option<Self>, Error> {
         if let Some(term) = A::has_term(attrs) {
             let expects = A::has_expects(attrs).unwrap_or(term);
             let sepcheck = A::has_sep_check(attrs);
@@ -127,7 +137,7 @@ impl<'f> TermImpl<'f> {
             } else {
                 return Err(Error::new(Span::call_site(), "A terminal must have exactly one field"));
             };
-            Ok(Some(Self { expects, term, sepcheck, only_field }))
+            Ok(Some(Self { complete, expects, term, sepcheck, only_field }))
         } else {
             Ok(None)
         }
@@ -135,7 +145,7 @@ impl<'f> TermImpl<'f> {
 }
 
 // Subdivisions - Types
-impl<'f> TermImpl<'f> {
+impl<'c, 'f> TermImpl<'c, 'f> {
     /// Generates the type of the formatter for this TermImpl.
     #[inline(always)]
     pub const fn fmt_ty(&self) -> FmtTyImpl<'_> { FmtTyImpl(self.expects) }
@@ -146,12 +156,12 @@ impl<'f> TermImpl<'f> {
 }
 
 // Subdivisions - Impls
-impl<'f> TermImpl<'f> {
+impl<'c, 'f> TermImpl<'c, 'f> {
     /// Generates the `expects()`-impl for this TermImpl.
     #[inline(always)]
     pub const fn expects_impl(&self) -> ExpectsImpl<'_> { ExpectsImpl(self.expects) }
 
     /// Generates the `parse()`-impl for this TermImpl.
     #[inline(always)]
-    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'f> { ParseImpl(extra_path, self) }
+    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'c, 'f> { ParseImpl(extra_path, self) }
 }

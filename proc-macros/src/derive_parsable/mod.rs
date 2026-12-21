@@ -26,6 +26,36 @@ use syn::{Data, DataUnion, DeriveInput, Error, Type};
 
 
 /***** HELPERS *****/
+#[derive(Clone, Copy)]
+struct Complete<'w>(Whitespace<'w>, bool);
+impl<'w> ToTokens for Complete<'w> {
+    #[inline]
+    fn to_tokens(&self, tokens: &mut TokenStream2) {
+        // Check whether to generator
+        if !self.1 {
+            return;
+        }
+
+        // Do whitespace first, if any
+        self.0.to_tokens(tokens);
+
+        // Assert that `rem` is actually non-empty
+        tokens.extend(quote! {
+            if !::ast_toolkit2::nibble::Slice::is_empty(&rem) {
+                let mut loc = ::ast_toolkit2::nibble::Slice::error_loc(&rem);
+                loc.range.len = ::ast_toolkit2::loc::Length::Fixed(1);
+                return ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Unmatched(
+                    <Self as ::ast_toolkit2::nibble::Parsable<::std::primitive::u8>>::expects(),
+                    loc,
+                ));
+            }
+        });
+    }
+}
+
+
+
+#[derive(Clone, Copy)]
 struct Whitespace<'a>(Option<&'a Option<Type>>);
 impl<'a> ToTokens for Whitespace<'a> {
     #[inline]
@@ -64,6 +94,10 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
     let attrs: Vec<OuterAttr> = parse_parse_attrs(&attrs)?;
     let recursive = OuterAttr::has_recursive(&attrs);
 
+    // Prepare some generators
+    let whitespace_impl = Whitespace(OuterAttr::has_whitespace(&attrs));
+    let complete_impl = Complete(whitespace_impl, OuterAttr::has_complete(&attrs));
+
     // Handle each one individually
     match data {
         Data::Struct(s) => {
@@ -72,7 +106,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             let fields = FieldInfo::from_fields(s.fields)?;
 
             // Just build a giant-ass struct out of it
-            let struct_impl = StructImpl::new(recursive, &attrs, struct_ty, &fields)?;
+            let struct_impl = StructImpl::new(complete_impl, recursive, &attrs, struct_ty, &fields)?;
 
             // Prepare generics
             inject_parsable_bound(&mut generics);
@@ -82,7 +116,6 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             let err_ty = struct_impl.err_ty();
             let fmt_ty = struct_impl.fmt_ty();
             let expects_impl = struct_impl.expects_impl();
-            let whitespace_impl = Whitespace(OuterAttr::has_whitespace(&attrs));
             let parse_impl = struct_impl.parse_impl(None);
             Ok(quote! {
                 impl #impl_gen ::ast_toolkit2::nibble::Parsable<::std::primitive::u8> for #ident #ty_gen #where_bounds {
@@ -105,7 +138,7 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             let vars = e.variants.into_iter().map(VariantInfo::try_from).collect::<Result<Vec<VariantInfo>, Error>>()?;
 
             // Just build a giant-ass struct out of it
-            let enum_impl = EnumImpl::new(recursive, &attrs, &vars)?;
+            let enum_impl = EnumImpl::new(complete_impl, recursive, &attrs, &vars)?;
 
             // Prepare generics
             inject_parsable_bound(&mut generics);
@@ -115,7 +148,6 @@ pub fn handle(item: TokenStream2) -> Result<TokenStream2, Error> {
             let err_ty = enum_impl.err_ty();
             let fmt_ty = enum_impl.fmt_ty();
             let expects_impl = enum_impl.expects_impl();
-            let whitespace_impl = Whitespace(OuterAttr::has_whitespace(&attrs));
             let parse_impl = enum_impl.parse_impl();
             Ok(quote! {
                 impl #impl_gen ::ast_toolkit2::nibble::Parsable<::std::primitive::u8> for #ident #ty_gen #where_bounds {

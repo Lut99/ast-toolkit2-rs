@@ -59,6 +59,14 @@ struct Cut {
 }
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
+#[parse(complete)]
+struct Complete(Dot);
+
+#[derive(Debug, Eq, PartialEq, Parsable)]
+#[parse(complete, whitespace = Whitespace)]
+struct CompleteWhitespace(Dot);
+
+#[derive(Debug, Eq, PartialEq, Parsable)]
 struct Long(Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot, Dot);
 
 #[derive(Debug, Eq, PartialEq, Parsable)]
@@ -306,6 +314,30 @@ fn test_struct_parsable_seq_cut() {
         Cut::parse(input1),
         Err(NibbleError::Error(Error2::Parser2(CutError(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2))))))
     );
+}
+
+#[test]
+fn test_struct_parsable_seq_complete() {
+    let input1 = Slice::with_raw_id(0, b".");
+    let input2 = Slice::with_raw_id(0, b".      ");
+    let input3 = Slice::with_raw_id(0, b".      ,");
+    let input4 = Slice::with_raw_id(0, b".,");
+    assert_eq!(Complete::parse(input1), Ok((Complete(Dot(TestLoc(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
+    assert_eq!(Complete::parse(input2), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2))));
+    assert_eq!(Complete::parse(input3), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2))));
+    assert_eq!(Complete::parse(input4), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2))));
+}
+
+#[test]
+fn test_struct_parsable_seq_complete_whitespace() {
+    let input1 = Slice::with_raw_id(0, b".");
+    let input2 = Slice::with_raw_id(0, b".      ");
+    let input3 = Slice::with_raw_id(0, b".      ,");
+    let input4 = Slice::with_raw_id(0, b".,");
+    assert_eq!(CompleteWhitespace::parse(input1), Ok((CompleteWhitespace(Dot(TestLoc(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
+    assert_eq!(CompleteWhitespace::parse(input2), Ok((CompleteWhitespace(Dot(TestLoc(Loc::encapsulate_range(0, ..1)))), input1.slice(1..))));
+    assert_eq!(CompleteWhitespace::parse(input3), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 7..8))));
+    assert_eq!(CompleteWhitespace::parse(input4), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2))));
 }
 
 #[test]

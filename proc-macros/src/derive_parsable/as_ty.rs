@@ -9,6 +9,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{ToTokens, quote};
 use syn::{Expr, Type};
 
+use super::Complete;
 use super::attrs::StructAttribute;
 
 
@@ -83,8 +84,8 @@ impl<'f> ToTokens for ExpectsImpl<'f> {
 }
 
 /// Generates the parser implementation for [`AsTyImpl`].
-pub struct ParseImpl<'a, 'f>(&'a AsTyImpl<'f>);
-impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
+pub struct ParseImpl<'a, 'c, 'f>(&'a AsTyImpl<'c, 'f>);
+impl<'a, 'c, 'f> ToTokens for ParseImpl<'a, 'c, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Write the other parse
@@ -142,6 +143,9 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
             });
         }
 
+        // Pop the completeleness test
+        self.0.complete.to_tokens(tokens);
+
         // Build the final impl
         tokens.extend(quote! {
             (res, rem)
@@ -155,7 +159,8 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
 
 /***** LIBRARY *****/
 /// Helper struct for generating terminal parsers.
-pub struct AsTyImpl<'f> {
+pub struct AsTyImpl<'c, 'f> {
+    complete:  Complete<'c>,
     recursive: bool,
     expects:   ExpectsStringOrFormatter<'f>,
     parsed_ty: &'f Type,
@@ -163,7 +168,7 @@ pub struct AsTyImpl<'f> {
 }
 
 // Constructors
-impl<'f> AsTyImpl<'f> {
+impl<'c, 'f> AsTyImpl<'c, 'f> {
     /// Constructor for a AsTyImpl.
     ///
     /// # Arguments
@@ -171,15 +176,15 @@ impl<'f> AsTyImpl<'f> {
     /// - `attrs`: The set of [`OuterAttr`]ibutes to scan and decide if we need to build a
     ///   AsTyImpl.
     #[inline]
-    pub fn new<A: StructAttribute>(recursive: bool, attrs: &'f [A]) -> Option<Self> {
+    pub fn new<A: StructAttribute>(complete: Complete<'c>, recursive: bool, attrs: &'f [A]) -> Option<Self> {
         if let Some(parsed_ty) = A::has_as(attrs) {
             let expects =
                 A::has_expects(attrs).map(ExpectsStringOrFormatter::Expects).unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(parsed_ty));
-            Some(Self { recursive, expects, parsed_ty, try_as: false })
+            Some(Self { complete, recursive, expects, parsed_ty, try_as: false })
         } else if let Some(parsed_ty) = A::has_try_as(attrs) {
             let expects =
                 A::has_expects(attrs).map(ExpectsStringOrFormatter::Expects).unwrap_or_else(|| ExpectsStringOrFormatter::Formatter(parsed_ty));
-            Some(Self { recursive, expects, parsed_ty, try_as: true })
+            Some(Self { complete, recursive, expects, parsed_ty, try_as: true })
         } else {
             None
         }
@@ -187,7 +192,7 @@ impl<'f> AsTyImpl<'f> {
 }
 
 // Subdivisions - Types
-impl<'f> AsTyImpl<'f> {
+impl<'c, 'f> AsTyImpl<'c, 'f> {
     /// Generates the type of the formatter for this AsTyImpl.
     #[inline(always)]
     pub const fn fmt_ty(&self) -> FmtTyImpl<'f> { FmtTyImpl(self.recursive, self.expects) }
@@ -198,12 +203,12 @@ impl<'f> AsTyImpl<'f> {
 }
 
 // Subdivisions - Impls
-impl<'f> AsTyImpl<'f> {
+impl<'c, 'f> AsTyImpl<'c, 'f> {
     /// Generates the `expects()`-impl for this AsTyImpl.
     #[inline(always)]
     pub fn expects_impl(&self) -> ExpectsImpl<'_> { ExpectsImpl(self.recursive, self.expects) }
 
     /// Generates the `parse()`-impl for this AsTyImpl.
     #[inline(always)]
-    pub const fn parse_impl(&self) -> ParseImpl<'_, 'f> { ParseImpl(self) }
+    pub const fn parse_impl(&self) -> ParseImpl<'_, 'c, 'f> { ParseImpl(self) }
 }

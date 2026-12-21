@@ -9,6 +9,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::ToTokens;
 use syn::{Error, Ident};
 
+use super::Complete;
 use super::as_ty::AsTyImpl;
 use super::attrs::StructAttribute;
 use super::aux::{FieldInfo, StructTy};
@@ -19,8 +20,8 @@ use super::term2::TermImpl;
 /***** SUBDIVISIONS *****/
 /// Generates the formatter type for [`TermImpl`].
 #[derive(Clone)]
-pub struct FmtTyImpl<'a, 'f>(&'a StructImpl<'f>);
-impl<'a, 'f> ToTokens for FmtTyImpl<'a, 'f> {
+pub struct FmtTyImpl<'a, 'c, 'f>(&'a StructImpl<'c, 'f>);
+impl<'a, 'c, 'f> ToTokens for FmtTyImpl<'a, 'c, 'f> {
     #[inline]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self.0 {
@@ -33,8 +34,8 @@ impl<'a, 'f> ToTokens for FmtTyImpl<'a, 'f> {
 
 /// Generates the error type for [`TermImpl`].
 #[derive(Clone)]
-pub struct ErrTyImpl<'a, 'f>(&'a StructImpl<'f>);
-impl<'a, 'f> ToTokens for ErrTyImpl<'a, 'f> {
+pub struct ErrTyImpl<'a, 'c, 'f>(&'a StructImpl<'c, 'f>);
+impl<'a, 'c, 'f> ToTokens for ErrTyImpl<'a, 'c, 'f> {
     #[inline]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self.0 {
@@ -49,8 +50,8 @@ impl<'a, 'f> ToTokens for ErrTyImpl<'a, 'f> {
 
 /// Generates the formatter constructor for [`TermImpl`].
 #[derive(Clone)]
-pub struct ExpectsImpl<'a, 'f>(&'a StructImpl<'f>);
-impl<'a, 'f> ToTokens for ExpectsImpl<'a, 'f> {
+pub struct ExpectsImpl<'a, 'c, 'f>(&'a StructImpl<'c, 'f>);
+impl<'a, 'c, 'f> ToTokens for ExpectsImpl<'a, 'c, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self.0 {
@@ -62,8 +63,8 @@ impl<'a, 'f> ToTokens for ExpectsImpl<'a, 'f> {
 }
 
 /// Generates the parser implementation for [`TermImpl`].
-pub struct ParseImpl<'a, 'b, 'f>(Option<&'a Ident>, &'b StructImpl<'f>);
-impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
+pub struct ParseImpl<'a, 'b, 'c, 'f>(Option<&'a Ident>, &'b StructImpl<'c, 'f>);
+impl<'a, 'b, 'c, 'f> ToTokens for ParseImpl<'a, 'b, 'c, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         match self.1 {
@@ -80,14 +81,14 @@ impl<'a, 'b, 'f> ToTokens for ParseImpl<'a, 'b, 'f> {
 
 /***** LIBRARY *****/
 /// Helper struct for generating any struct parser.
-pub enum StructImpl<'f> {
-    Term(TermImpl<'f>),
-    AsTy(AsTyImpl<'f>),
-    Seq(SeqImpl<'f>),
+pub enum StructImpl<'c, 'f> {
+    Term(TermImpl<'c, 'f>),
+    AsTy(AsTyImpl<'c, 'f>),
+    Seq(SeqImpl<'c, 'f>),
 }
 
 // Constructors
-impl<'f> StructImpl<'f> {
+impl<'c, 'f> StructImpl<'c, 'f> {
     /// Constructor for a StructImpl.
     ///
     /// # Arguments
@@ -97,12 +98,18 @@ impl<'f> StructImpl<'f> {
     /// - `struct_ty`: The [`StructTy`] encoding what kind of struct syntax was used.
     /// - `fields`: The set of [`Fields`] of the variant/struct to generate for.
     #[inline]
-    pub fn new<A: StructAttribute>(recursive: bool, attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Result<Self, Error> {
-        if let Some(term) = TermImpl::new(attrs, struct_ty, fields)? {
+    pub fn new<A: StructAttribute>(
+        complete: Complete<'c>,
+        recursive: bool,
+        attrs: &'f [A],
+        struct_ty: StructTy,
+        fields: &'f [FieldInfo],
+    ) -> Result<Self, Error> {
+        if let Some(term) = TermImpl::new(complete, attrs, struct_ty, fields)? {
             Ok(Self::Term(term))
-        } else if let Some(as_ty) = AsTyImpl::new(recursive, attrs) {
+        } else if let Some(as_ty) = AsTyImpl::new(complete, recursive, attrs) {
             Ok(Self::AsTy(as_ty))
-        } else if let Some(seq) = SeqImpl::new(recursive, attrs, struct_ty, fields) {
+        } else if let Some(seq) = SeqImpl::new(complete, recursive, attrs, struct_ty, fields) {
             Ok(Self::Seq(seq))
         } else {
             panic!("Should never happen!")
@@ -111,21 +118,21 @@ impl<'f> StructImpl<'f> {
 }
 
 // Subdivisions - Types
-impl<'f> StructImpl<'f> {
+impl<'c, 'f> StructImpl<'c, 'f> {
     /// Generates the type of the formatter for this StructImpl.
     #[inline(always)]
-    pub const fn fmt_ty(&self) -> FmtTyImpl<'_, 'f> { FmtTyImpl(self) }
+    pub const fn fmt_ty(&self) -> FmtTyImpl<'_, 'c, 'f> { FmtTyImpl(self) }
 
     /// The type of the error for this implementation.
     #[inline(always)]
-    pub const fn err_ty(&self) -> ErrTyImpl<'_, 'f> { ErrTyImpl(self) }
+    pub const fn err_ty(&self) -> ErrTyImpl<'_, 'c, 'f> { ErrTyImpl(self) }
 }
 
 // Subdivisions - Impls
-impl<'f> StructImpl<'f> {
+impl<'c, 'f> StructImpl<'c, 'f> {
     /// Generates the `expects()`-impl for this StructImpl.
     #[inline(always)]
-    pub fn expects_impl(&self) -> ExpectsImpl<'_, 'f> { ExpectsImpl(self) }
+    pub fn expects_impl(&self) -> ExpectsImpl<'_, 'c, 'f> { ExpectsImpl(self) }
 
     /// Generates the `parse()`-impl for this StructImpl.
     ///
@@ -133,5 +140,5 @@ impl<'f> StructImpl<'f> {
     /// - `extra_path`: If given, then this is the identifier of a variant to construct `self`
     ///   with.
     #[inline(always)]
-    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'f> { ParseImpl(extra_path, self) }
+    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'c, 'f> { ParseImpl(extra_path, self) }
 }

@@ -11,6 +11,7 @@ use quote::{ToTokens, quote};
 use syn::punctuated::Punctuated;
 use syn::{Expr, Ident, Token};
 
+use super::Complete;
 use super::attrs::StructAttribute;
 use super::aux::{ExtraPath, FieldInfo, StructTy, tys};
 
@@ -60,8 +61,8 @@ impl<'f> ToTokens for ExpectsImpl<'f> {
 }
 
 /// Generates the parser implementation for [`SeqImpl`].
-pub struct ParseImpl<'p, 'a, 'f>(Option<&'p Ident>, &'a SeqImpl<'f>);
-impl<'p, 'a, 'f> ToTokens for ParseImpl<'p, 'a, 'f> {
+pub struct ParseImpl<'p, 'a, 'c, 'f>(Option<&'p Ident>, &'a SeqImpl<'c, 'f>);
+impl<'p, 'a, 'c, 'f> ToTokens for ParseImpl<'p, 'a, 'c, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Go through all of the (unskipped) fields and generate impls for them
@@ -141,6 +142,9 @@ impl<'p, 'a, 'f> ToTokens for ParseImpl<'p, 'a, 'f> {
             i += 1;
         }
 
+        // Inject the completeness test
+        self.1.complete.to_tokens(tokens);
+
         // Build the final call
         let extra_path = ExtraPath(self.0);
         let fields = self.1.fields.into_iter().map(|f| &f.name).collect::<Punctuated<&Ident, Token![,]>>();
@@ -158,7 +162,9 @@ impl<'p, 'a, 'f> ToTokens for ParseImpl<'p, 'a, 'f> {
 
 /***** LIBRARY *****/
 /// Helper struct for generating sequence implementations.
-pub struct SeqImpl<'f> {
+pub struct SeqImpl<'c, 'f> {
+    /// The generator for the complete-input-consumed test.
+    complete:  Complete<'c>,
     /// Whether the main type does auxillary type erasure or not.
     recursive: bool,
     /// Any overriding expects-strings.
@@ -170,7 +176,7 @@ pub struct SeqImpl<'f> {
 }
 
 // Constructors
-impl<'f> SeqImpl<'f> {
+impl<'c, 'f> SeqImpl<'c, 'f> {
     /// Constructor for a SeqImpl.
     ///
     /// # Arguments
@@ -179,11 +185,17 @@ impl<'f> SeqImpl<'f> {
     /// - `struct_ty`: The type of struct syntax used.
     /// - `fields`: The fields for which to derive the sequence.
     #[inline]
-    pub fn new<A: StructAttribute>(recursive: bool, attrs: &'f [A], struct_ty: StructTy, fields: &'f [FieldInfo]) -> Option<Self> {
+    pub fn new<A: StructAttribute>(
+        complete: Complete<'c>,
+        recursive: bool,
+        attrs: &'f [A],
+        struct_ty: StructTy,
+        fields: &'f [FieldInfo],
+    ) -> Option<Self> {
         // Consider if this is a struct
         if A::has_term(attrs).is_none() && A::has_as(attrs).is_none() && A::has_try_as(attrs).is_none() {
             let expects = A::has_expects(attrs);
-            Some(Self { recursive, expects, struct_ty, fields })
+            Some(Self { complete, recursive, expects, struct_ty, fields })
         } else {
             None
         }
@@ -191,7 +203,7 @@ impl<'f> SeqImpl<'f> {
 }
 
 // Subdivisions - Types
-impl<'f> SeqImpl<'f> {
+impl<'c, 'f> SeqImpl<'c, 'f> {
     /// Generates the type of the formatter for this SeqImpl.
     #[inline]
     pub fn fmt_ty(&self) -> FmtTyImpl<'f> {
@@ -208,7 +220,7 @@ impl<'f> SeqImpl<'f> {
 }
 
 // Subdivisions - Impls
-impl<'f> SeqImpl<'f> {
+impl<'c, 'f> SeqImpl<'c, 'f> {
     /// Generates the `expects()`-impl for this SeqImpl.
     #[inline]
     pub fn expects_impl(&self) -> ExpectsImpl<'f> {
@@ -221,5 +233,5 @@ impl<'f> SeqImpl<'f> {
 
     /// Generates the `parse()`-impl for this SeqImpl.
     #[inline(always)]
-    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'f> { ParseImpl(extra_path, self) }
+    pub const fn parse_impl<'p>(&self, extra_path: Option<&'p Ident>) -> ParseImpl<'p, '_, 'c, 'f> { ParseImpl(extra_path, self) }
 }

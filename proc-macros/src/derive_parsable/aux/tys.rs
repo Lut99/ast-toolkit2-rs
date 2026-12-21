@@ -102,7 +102,7 @@ impl<'a, 'f> SeqFmt<'a, 'f> {
 
 
 /// A helper type that allows one to correctly generate formatter references for branches.
-pub struct BranchFmt<'a, 'b, 'f>(pub Option<&'a Expr>, pub Vec<&'b StructImpl<'f>>);
+pub struct BranchFmt<'a, 'b, 'f>(pub Option<&'a Expr>, pub Vec<&'b StructImpl<'f, 'f>>);
 
 // Subdivisions
 impl<'a, 'b, 'f> BranchFmt<'a, 'b, 'f> {
@@ -238,7 +238,7 @@ impl<'f> SeqErr<'f> {
 
 
 /// A helper type that allows one to correctly generate error references.
-pub struct BranchErr<'a, 'f>(pub bool, pub Vec<&'a StructImpl<'f>>);
+pub struct BranchErr<'a, 'f>(pub bool, pub Vec<&'a StructImpl<'f, 'f>>);
 
 // Subdivisions
 impl<'a, 'f> BranchErr<'a, 'f> {

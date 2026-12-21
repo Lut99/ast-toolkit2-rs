@@ -29,6 +29,7 @@ pub trait Attribute: Parse {
 /// Abstraction of anything functioning as a struct outer attribute.
 pub trait StructAttribute: Attribute {
     fn has_as(attrs: &[Self]) -> Option<&Type>;
+    fn has_complete(attrs: &[Self]) -> bool;
     fn has_expects(attrs: &[Self]) -> Option<&Expr>;
     fn has_sep_check(attrs: &[Self]) -> Option<&Expr>;
     fn has_term(attrs: &[Self]) -> Option<&Expr>;
@@ -82,6 +83,8 @@ pub fn parse_parse_attrs<A: Attribute>(attrs: &[syn::Attribute]) -> Result<Vec<A
 pub enum OuterAttr {
     /// Parses another type, then uses from to turn A into B.
     As { other: Type },
+    /// Determines a type must parse _everything_
+    Complete,
     /// Represents a custom expects string.
     Expects { what: Expr },
     /// Represents that the struct is a literal.
@@ -118,6 +121,8 @@ impl StructAttribute for OuterAttr {
             _ => None,
         })
     }
+    #[inline]
+    fn has_complete(attrs: &[Self]) -> bool { attrs.iter().any(|a| matches!(a, Self::Complete)) }
     #[inline]
     fn has_expects(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
@@ -202,6 +207,8 @@ impl Parse for OuterAttr {
         if ident == "as" {
             input.parse::<Token![=]>()?;
             Ok(Self::As { other: input.parse()? })
+        } else if ident == "complete" {
+            Ok(Self::Complete)
         } else if ident == "expects" || ident == "expected" {
             input.parse::<Token![=]>()?;
             Ok(Self::Expects { what: input.parse()? })
@@ -233,6 +240,8 @@ impl Parse for OuterAttr {
 
 /// Defines- and parses variant attributes.
 pub enum VariantAttr {
+    /// Determines a type must parse _everything_
+    Complete,
     /// Represents a custom expects string.
     Expects { what: Expr },
     /// Represents that the struct is a literal.
@@ -262,6 +271,8 @@ impl VariantAttr {
 impl StructAttribute for VariantAttr {
     #[inline]
     fn has_as(_attrs: &[Self]) -> Option<&Type> { None }
+    #[inline]
+    fn has_complete(attrs: &[Self]) -> bool { attrs.into_iter().any(|a| matches!(a, Self::Complete)) }
     #[inline]
     fn has_expects(attrs: &[Self]) -> Option<&Expr> {
         attrs.iter().find_map(|a| match a {
@@ -315,7 +326,9 @@ impl Parse for VariantAttr {
     fn parse(input: ParseStream) -> Result<Self, Error> {
         // The stream must begin with an identifier
         let ident: Ident = Ident::parse_any(input)?;
-        if ident == "expects" || ident == "expected" {
+        if ident == "complete" {
+            Ok(Self::Complete)
+        } else if ident == "expects" || ident == "expected" {
             input.parse::<Token![=]>()?;
             Ok(Self::Expects { what: input.parse()? })
         } else if ident == "lit" || ident == "literal" {

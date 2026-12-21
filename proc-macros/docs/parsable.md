@@ -295,7 +295,7 @@ assert_eq!(Foo::parse(input1), Err(NibbleError::Unmatched("a period", input1)));
 
 ### Popping whitespace
 In order to pop whitespace from your parser, strategically add `#[parse(whitespace [= ...])]` to
-your type:
+your type to ensure that it first pops any whitspace before attempting to parse your type:
 ```ignore
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::nibble::{Parsable, Slice};
@@ -308,12 +308,14 @@ let input1 = Slice::with_raw_id(0, b"    .");
 assert_eq!(Dot::parse(input1), Ok((Dot(Loc::encapsulate_range(0, 4..5)), input1.slice(5..))));
 ```
 Typically, doing this for your terminals is sufficient to make your whole tree robust
-to whitespace. But sometimes, you will need to manually intervene in a parser's implementation to
-ensure this is the case.
+to whitespace. For any trailing whitespace to your input, note that using
+`#[parse(whitespace[ = ...])]` and `#[parse(complete)]` will actually pop trailing punctuation
+after your type, too. For more advanced whitespace popping needs, implement `Parsable` manually
+instead.
 
-Note that using `#[parse(whitespace)]` without a type  will use `Slice::pop_whitespace()`. If you
-have custom whitespace needs, instead define a custom type that is parsed and then discarded
-instead:
+Note that using `#[parse(whitespace)]` without a type  will use `Slice::pop_whitespace()`. If
+whitespace in your language looks differently (i.e., has comments), then you can also pop
+whitespace using a parser of your own:
 ```ignore
 use ast_toolkit2::loc::Loc;
 use ast_toolkit2::nibble::{Parsable, NibbleError, Slice};
@@ -339,6 +341,45 @@ impl Parsable<u8> for Whitespace {
 
 let input1 = Slice::with_raw_id(0, b"    .");
 assert_eq!(Dot::parse(input1), Ok((Dot(Loc::encapsulate_range(0, 4..5)), input1.slice(5..))));
+```
+
+### Not leaving anything behind
+For your most toplevel type, you must usually ensure that it consumes the whole input. Else, any
+optimistic parsers (e.g., [`Vec`]) might just give up and report success but having simply not
+parsed the last element.
+
+You can enforce that the input must be empty after the type has completed parsing using
+`#[parse(complete)]`:
+```ignore
+use ast_toolkit2::loc::Loc;
+use ast_toolkit2::nibble::{Parsable, NibbleError, Slice};
+
+#[derive(Parsable)]
+#[parse(term = ".", complete)]
+struct Dot(Loc);
+
+let input1 = Slice::with_raw_id(0, b".");
+let input2 = Slice::with_raw_id(0, b".a");
+assert_eq!(Dot::parse(input1), Ok((Dot(Loc::encapsulate_range(0, ..1)), input1.slice(1..))));
+assert_eq!(Dot::parse(input2), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 1..2)))));
+```
+
+If you've also used any variant of `#[parse(whitespace)]` on that type, it will do the check only
+after **also** popping whitespace:
+```ignore
+use ast_toolkit2::loc::Loc;
+use ast_toolkit2::nibble::{Parsable, NibbleError, Slice};
+
+#[derive(Parsable)]
+#[parse(term = ".", complete)]
+struct Dot(Loc);
+
+let input1 = Slice::with_raw_id(0, b".");
+let input2 = Slice::with_raw_id(0, b".     ");
+let input3 = Slice::with_raw_id(0, b".     a");
+assert_eq!(Dot::parse(input1), Ok((Dot(Loc::encapsulate_range(0, ..1)), input1.slice(1..))));
+assert_eq!(Dot::parse(input2), Ok((Dot(Loc::encapsulate_range(0, ..1)), input1.slice(1..))));
+assert_eq!(Dot::parse(input3), Err(NibbleError::Unmatched("\".\"", Loc::encapsulate_range(0, 6..7)))));
 ```
 
 ### Type shadowing

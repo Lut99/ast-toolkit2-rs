@@ -10,9 +10,10 @@ use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::{ToTokens, quote};
 use syn::{Error, Expr, Ident};
 
-use super::attrs::{OuterAttr, StructAttribute as _};
+use super::attrs::{OuterAttr, StructAttribute as _, VariantAttr};
 use super::aux::{VariantInfo, tys};
 use super::struct2::StructImpl;
+use super::{Complete, Whitespace};
 
 
 /***** SUBDIVISIONS *****/
@@ -40,14 +41,15 @@ impl<'a, 'b, 'f> ToTokens for ExpectsImpl<'a, 'b, 'f> {
 }
 
 /// Generates the parser implementation for [`TermImpl`].
-pub struct ParseImpl<'a, 'f>(&'a BranchImpl<'f>);
-impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
+pub struct ParseImpl<'a, 'c, 'f>(&'a BranchImpl<'c, 'f>);
+impl<'a, 'c, 'f> ToTokens for ParseImpl<'a, 'c, 'f> {
     #[inline(always)]
     fn to_tokens(&self, tokens: &mut TokenStream2) {
         // Initialize the initial variable
         tokens.extend(quote! { let mut not_enough: ::std::option::Option<(ast_toolkit2::nibble::error::Needed, ::ast_toolkit2::loc::Loc)> = ::std::option::Option::None; });
 
         // Generate try-branches for all variants
+        let complete_impl = &self.0.complete;
         let err = tys::BranchErr(
             self.0.recursive,
             self.0.vars.into_iter().zip(&self.0.struct_impls).filter_map(|(i, s)| if !i.skip { Some(s) } else { None }).collect(),
@@ -69,7 +71,10 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
                     ::std::result::Result::Ok({ #parse_impl })
                 };
                 match parser() {
-                    ::std::result::Result::Ok(res) => return ::std::result::Result::Ok(res),
+                    ::std::result::Result::Ok((res, rem)) => {
+                        #complete_impl
+                        return ::std::result::Result::Ok((res, rem))
+                    },
                     ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::Unmatched(_, _)) => {},
                     ::std::result::Result::Err(::ast_toolkit2::nibble::error::NibbleError::NotEnough(_, needed, loc)) => {
                         ::ast_toolkit2::nibble::macros::merge_not_enough(&mut not_enough, (needed, loc));
@@ -107,7 +112,9 @@ impl<'a, 'f> ToTokens for ParseImpl<'a, 'f> {
 
 /***** LIBRARY *****/
 /// Helper struct for generating any struct parser.
-pub struct BranchImpl<'f> {
+pub struct BranchImpl<'c, 'f> {
+    /// Whether this parser must succeed in parsing all input or not.
+    complete: Complete<'c>,
     /// Whether or not this impl is recursive.
     recursive: bool,
     /// Whether or not this impl has an expects-string.
@@ -115,31 +122,37 @@ pub struct BranchImpl<'f> {
     /// The list of variants to process.
     vars: &'f [VariantInfo],
     /// A `StructImpl` per variant.
-    struct_impls: Vec<StructImpl<'f>>,
+    struct_impls: Vec<StructImpl<'f, 'f>>,
 }
 
 // Constructors
-impl<'f> BranchImpl<'f> {
+impl<'c, 'f> BranchImpl<'c, 'f> {
     /// Constructor for a BranchImpl.
     ///
     /// # Arguments
+    /// - `complete`: Whether this parser must succeed in parsing all input or not.
     /// - `recursive`: Whether the main type does auxillary type erasure or not.
     /// - `attrs`: The set of [`OuterAttr`]ibutes to scan and decide if we need to build a
     ///   TermImpl.
     /// - `variants`: The set of [`VariantInfo`]s of the variants to generate for.
     #[inline]
-    pub fn new(recursive: bool, attrs: &'f [OuterAttr], variants: &'f [VariantInfo]) -> Result<Option<Self>, Error> {
+    pub fn new(complete: Complete<'c>, recursive: bool, attrs: &'f [OuterAttr], variants: &'f [VariantInfo]) -> Result<Option<Self>, Error> {
         if OuterAttr::has_as(attrs).is_none() && OuterAttr::has_try_as(attrs).is_none() {
             let expects = OuterAttr::has_expects(attrs);
             Ok(Some(Self {
+                complete,
                 recursive,
                 expects,
                 vars: variants,
                 struct_impls: variants
                     .into_iter()
                     // NOTE: The StructImpl itself musn't be recursive! Its types are just used as-is.
-                    .map(|v| StructImpl::new(false, &v.attrs, v.struct_ty, &v.fields))
-                    .collect::<Result<Vec<StructImpl<'f>>, Error>>()?,
+                    .map(|v| {
+                        let whitespace = Whitespace(VariantAttr::has_whitespace(&v.attrs));
+                        let complete = Complete(whitespace, VariantAttr::has_complete(&v.attrs));
+                        StructImpl::new(complete, false, &v.attrs, v.struct_ty, &v.fields)
+                    })
+                    .collect::<Result<Vec<StructImpl<'f, 'f>>, Error>>()?,
             }))
         } else {
             Ok(None)
@@ -148,7 +161,7 @@ impl<'f> BranchImpl<'f> {
 }
 
 // Subdivisions - Types
-impl<'f> BranchImpl<'f> {
+impl<'c, 'f> BranchImpl<'c, 'f> {
     /// Generates the type of the formatter for this BranchImpl.
     #[inline(always)]
     pub fn fmt_ty(&self) -> FmtTyImpl<'f, '_, 'f> {
@@ -169,7 +182,7 @@ impl<'f> BranchImpl<'f> {
 }
 
 // Subdivisions - Impls
-impl<'f> BranchImpl<'f> {
+impl<'c, 'f> BranchImpl<'c, 'f> {
     /// Generates the `expects()`-impl for this BranchImpl.
     #[inline(always)]
     pub fn expects_impl(&self) -> ExpectsImpl<'f, '_, 'f> {
@@ -181,5 +194,5 @@ impl<'f> BranchImpl<'f> {
 
     /// Generates the `parse()`-impl for this BranchImpl.
     #[inline(always)]
-    pub const fn parse_impl(&self) -> ParseImpl<'_, 'f> { ParseImpl(self) }
+    pub const fn parse_impl(&self) -> ParseImpl<'_, 'c, 'f> { ParseImpl(self) }
 }
