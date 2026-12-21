@@ -47,11 +47,20 @@ impl<'d> RenderedLine<'d> {
         }
     }
 
-    fn try_insert_draw_at(&mut self, draw_pos: usize, draw: Draw<'d>) -> bool {
+    /// Attempts to insert the given `Draw` at `draw_pos`.
+    ///
+    /// If `offset` > 0, moves the `draw_pos` that much to the right (or left if negative); except
+    /// that it will make sure everything in the empty area is also empty!
+    fn try_insert_draw_at(&mut self, draw_pos: usize, offset: isize, draw: Draw<'d>) -> bool {
+        // Compute the offsetted slot
+        let real_draw_pos: usize = (draw_pos as isize + offset) as usize;
+
         // Find the slot
-        let at_end: usize = draw_pos + draw.len();
+        let at_end: usize = real_draw_pos + draw.len();
         let mut pos: usize = 0;
         for i in 0..self.draw.len() {
+            // NOTE: Use the `draw_pos` here to ensure we only see free spaces starting at the
+            // original start, not the start that's too late
             if pos > draw_pos {
                 // It'll never work, bucko
                 return false;
@@ -67,13 +76,13 @@ impl<'d> RenderedLine<'d> {
                     }
 
                     // Decide what to keep
-                    let new_pos: usize = if draw_pos == pos {
+                    let new_pos: usize = if real_draw_pos == pos {
                         // Remove the space altogether
                         self.draw.remove(i);
                         i
                     } else {
                         // Shrink the current empty range
-                        *n = draw_pos - pos;
+                        *n = real_draw_pos - pos;
                         i + 1
                     };
 
@@ -198,7 +207,7 @@ pub fn place_annots<'d>(
         let (marker, marker_style) = theme.marker_style(annot.sev);
         for (l, line) in rendered.iter_mut().enumerate() {
             // See if there's place here
-            if line.try_insert_draw_at(annot.range.0, Draw::Marker(*marker, marker_style, annot.range.1.max(1))) {
+            if line.try_insert_draw_at(annot.range.0, 0, Draw::Marker(*marker, marker_style, annot.range.1.max(1))) {
                 markers.push(l);
                 continue 'annots;
             }
@@ -206,7 +215,7 @@ pub fn place_annots<'d>(
         // No place found, we'll have to add a new rendered line
         rendered.push({
             let mut line = RenderedLine::new(max_line_width);
-            line.try_insert_draw_at(annot.range.0, Draw::Marker(*marker, marker_style, annot.range.1.max(1)));
+            line.try_insert_draw_at(annot.range.0, 0, Draw::Marker(*marker, marker_style, annot.range.1.max(1)));
             line
         });
         markers.push(rendered.len() - 1);
@@ -228,8 +237,8 @@ pub fn place_annots<'d>(
 
         // Try placing the message _right_ first
         let text_line = markers[i];
-        let text_pos = annot.range.0 + annot.range.1 + 1;
-        if rendered[text_line].try_insert_draw_at(text_pos, Draw::Text(Cow::Borrowed(msg), marker_style, msg_len)) {
+        let text_pos = annot.range.0 + annot.range.1;
+        if rendered[text_line].try_insert_draw_at(text_pos, 1, Draw::Text(Cow::Borrowed(msg), marker_style, msg_len)) {
             continue;
         }
 
@@ -240,14 +249,14 @@ pub fn place_annots<'d>(
             rendered.push(RenderedLine::new(max_line_width));
             // No need to clean it up, if this happens, the draw call is guaranteed to succeed
         }
-        if rendered[text_line].try_insert_draw_at(text_pos, Draw::Text(Cow::Borrowed(msg), marker_style, msg_len)) {
+        if rendered[text_line].try_insert_draw_at(text_pos, 0, Draw::Text(Cow::Borrowed(msg), marker_style, msg_len)) {
             continue;
         }
 
         // If _that_ fails, then attempt to place it left??
         let text_line = markers[i];
-        let text_pos = annot.range.0.saturating_sub(msg_len).saturating_sub(1);
-        if rendered[text_line].try_insert_draw_at(text_pos, Draw::Text(Cow::Borrowed(msg), marker_style, msg_len)) {
+        let text_pos = annot.range.0.saturating_sub(msg_len);
+        if rendered[text_line].try_insert_draw_at(text_pos, -1, Draw::Text(Cow::Borrowed(msg), marker_style, msg_len)) {
             continue;
         }
 
@@ -311,25 +320,30 @@ mod tests {
         let style = Style::new();
 
         let mut line = RenderedLine { draw: vec![Draw::Empty(100)] };
-        line.try_insert_draw_at(0, Draw::Marker('-', &style, 25));
+        assert!(line.try_insert_draw_at(0, 0, Draw::Marker('-', &style, 25)));
         assert_eq!(line.draw, vec![Draw::Marker('-', &style, 25), Draw::Empty(75)]);
 
         let mut line = RenderedLine { draw: vec![Draw::Empty(100)] };
-        line.try_insert_draw_at(75, Draw::Marker('-', &style, 25));
+        assert!(line.try_insert_draw_at(75, 0, Draw::Marker('-', &style, 25)));
         assert_eq!(line.draw, vec![Draw::Empty(75), Draw::Marker('-', &style, 25)]);
 
         let mut line = RenderedLine { draw: vec![Draw::Empty(100)] };
-        line.try_insert_draw_at(50, Draw::Marker('-', &style, 25));
+        assert!(line.try_insert_draw_at(50, 0, Draw::Marker('-', &style, 25)));
         assert_eq!(line.draw, vec![Draw::Empty(50), Draw::Marker('-', &style, 25), Draw::Empty(25)]);
 
         let mut line = RenderedLine { draw: vec![Draw::Empty(10)] };
-        assert!(!line.try_insert_draw_at(0, Draw::Marker('-', &style, 25)));
+        assert!(!line.try_insert_draw_at(0, 0, Draw::Marker('-', &style, 25)));
         let mut line = RenderedLine { draw: vec![Draw::Empty(20), Draw::Marker('-', &style, 25), Draw::Empty(20)] };
-        assert!(!line.try_insert_draw_at(0, Draw::Marker('-', &style, 25)));
+        assert!(!line.try_insert_draw_at(0, 0, Draw::Marker('-', &style, 25)));
 
         let mut line = RenderedLine { draw: vec![Draw::Empty(20), Draw::Marker('-', &style, 25), Draw::Empty(45)] };
-        line.try_insert_draw_at(50, Draw::Marker('-', &style, 25));
+        assert!(line.try_insert_draw_at(50, 0, Draw::Marker('-', &style, 25)));
         assert_eq!(line.draw, vec![Draw::Empty(20), Draw::Marker('-', &style, 25), Draw::Empty(5), Draw::Marker('-', &style, 25), Draw::Empty(15)]);
+
+        let mut line = RenderedLine { draw: vec![Draw::Marker('-', &style, 25), Draw::Marker('-', &style, 1), Draw::Empty(24)] };
+        assert!(!line.try_insert_draw_at(25, 1, Draw::Marker('-', &style, 5)));
+        assert!(line.try_insert_draw_at(26, 0, Draw::Marker('-', &style, 5)));
+        assert_eq!(line.draw, vec![Draw::Marker('-', &style, 25), Draw::Marker('-', &style, 1), Draw::Marker('-', &style, 5), Draw::Empty(19)]);
     }
 
     #[test]
