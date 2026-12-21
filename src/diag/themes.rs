@@ -212,6 +212,8 @@ impl Debug for Theme {
             write!(f, "Theme::PLAIN")
         } else if self == &Self::RUST {
             write!(f, "Theme::RUST")
+        } else if self == &Self::COLOR {
+            write!(f, "Theme::COLOR")
         } else {
             let Self {
                 header_error,
