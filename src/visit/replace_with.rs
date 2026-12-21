@@ -187,7 +187,10 @@ impl<T: Sized> ReplaceWith for T {
             Ok(this) => this,
             Err(err) => {
                 // Replace self and then resume as normal
-                *self = Default::default();
+                // SAFETY: `self` is a reference so valid as a pointer. Also note that this is
+                // mandatory, because if you use eg `*self = ...`, it still deallocates `this`!
+                // (which has been deallocated when unwinding the closure!)
+                unsafe { std::ptr::write(self as *mut T, Default::default()) };
                 std::panic::resume_unwind(err)
             },
         };
@@ -233,7 +236,10 @@ impl<T: Sized> ReplaceWith for T {
             Ok(this) => this,
             Err(err) => {
                 // Replace self and then resume as normal
-                *self = value;
+                // SAFETY: `self` is a reference so valid as a pointer. Also note that this is
+                // mandatory, because if you use eg `*self = ...`, it still deallocates `this`!
+                // (which has been deallocated when unwinding the closure!)
+                unsafe { std::ptr::write(self as *mut T, value) };
                 std::panic::resume_unwind(err)
             },
         };
