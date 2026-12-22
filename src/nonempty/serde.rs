@@ -8,13 +8,27 @@
 use std::fmt::{Formatter, Result as FResult};
 use std::marker::PhantomData;
 
-use serde::Deserialize;
 use serde::de::{Deserializer, Error, SeqAccess, Visitor};
+use serde::ser::{SerializeSeq as _, Serializer};
+use serde::{Deserialize, Serialize};
 
 use super::NonEmpty;
 
 
 /***** IMPL *****/
+impl<T: Serialize> Serialize for NonEmpty<T> {
+    #[inline]
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut seq = serializer.serialize_seq(Some(self.len()))?;
+        for elem in &self.0 {
+            seq.serialize_element(elem)?;
+        }
+        seq.end()
+    }
+}
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for NonEmpty<T> {
     #[inline(always)]
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>

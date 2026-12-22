@@ -43,7 +43,6 @@ pub type Drain<'a, T> = std::vec::Drain<'a, T>;
 /***** LIBRARY *****/
 /// A [`Vec`]-like type that forces there to always be at least one element.
 #[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
-#[cfg_attr(feature = "serde", derive(::serde::Serialize))]
 pub struct NonEmpty<T>(Vec<T>);
 
 // Constructors
