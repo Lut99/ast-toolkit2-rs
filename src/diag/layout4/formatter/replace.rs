@@ -10,7 +10,7 @@ use std::fmt;
 use super::super::super::themes::Theme;
 use super::super::StyledWrite;
 pub use super::super::messages::MessageReplace as Message;
-use super::common::{write_empty_source_line, write_header, write_loc};
+use super::common::{Scaffolding, write_empty_source_line, write_header, write_loc};
 use crate::diag::Severity;
 use crate::diag::layout4::formatter::common::write_source_line_start;
 
@@ -191,7 +191,7 @@ impl<'s, 'a, 'f> PreReplaceFormatter<'s, 'a, 'f> {
     /// This function fails if we failed to write to the internal writer.
     #[inline(always)]
     pub fn start_line(&mut self, l: &str) -> Result<PreReplaceLineFormatter<'_, 'a, 'f>, fmt::Error> {
-        write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, '-', l)?;
+        write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, Scaffolding::Remove, l)?;
         Ok(PreReplaceLineFormatter { f: self.f })
     }
 
@@ -221,8 +221,8 @@ impl<'s, 'a, 'f> fmt::Write for PreReplaceLineFormatter<'s, 'a, 'f> {
 }
 impl<'s, 'a, 'f> StyledWrite for PreReplaceLineFormatter<'s, 'a, 'f> {
     #[inline]
-    fn write_highlighted(&mut self, sev: Severity, target: impl fmt::Display) -> fmt::Result {
-        write!(self.f.f, "{}", self.f.theme.source_highlight_style(sev).apply_to(target))
+    fn write_highlighted(&mut self, _sev: Severity, target: impl fmt::Display) -> fmt::Result {
+        write!(self.f.f, "{}", self.f.theme.source_replace_new.apply_to(target))
     }
 
     #[inline]
@@ -259,7 +259,7 @@ impl<'s, 'a, 'f> AftReplaceFormatter<'s, 'a, 'f> {
     /// This function fails if we failed to write to the internal writer.
     #[inline(always)]
     pub fn start_line(&mut self, l: &str) -> Result<AftReplaceLineFormatter<'_, 'a, 'f>, fmt::Error> {
-        write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, '+', l)?;
+        write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, Scaffolding::Replace, l)?;
         Ok(AftReplaceLineFormatter { f: self.f })
     }
 
@@ -289,8 +289,8 @@ impl<'s, 'a, 'f> fmt::Write for AftReplaceLineFormatter<'s, 'a, 'f> {
 }
 impl<'s, 'a, 'f> StyledWrite for AftReplaceLineFormatter<'s, 'a, 'f> {
     #[inline]
-    fn write_highlighted(&mut self, sev: Severity, target: impl fmt::Display) -> fmt::Result {
-        write!(self.f.f, "{}", self.f.theme.source_highlight_style(sev).apply_to(target))
+    fn write_highlighted(&mut self, _sev: Severity, target: impl fmt::Display) -> fmt::Result {
+        write!(self.f.f, "{}", self.f.theme.source_replace_old.apply_to(target))
     }
 
     #[inline]

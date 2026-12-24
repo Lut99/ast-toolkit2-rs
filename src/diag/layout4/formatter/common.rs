@@ -14,6 +14,34 @@ use super::super::super::annots::Severity;
 use super::super::super::themes::Theme;
 
 
+/***** AUXILLARY *****/
+/// Describes the scaffolding character on a line.
+pub enum Scaffolding {
+    /// Bar, `|`
+    Normal,
+    /// Plus, `+`
+    Replace,
+    /// Minus, `-`
+    Remove,
+    /// Equals, `=`
+    Note,
+}
+impl fmt::Display for Scaffolding {
+    #[inline(always)]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Normal => write!(f, "|"),
+            Self::Replace => write!(f, "+"),
+            Self::Remove => write!(f, "-"),
+            Self::Note => write!(f, "="),
+        }
+    }
+}
+
+
+
+
+
 /***** LIBRARY *****/
 /// Writes a given character `n` times.
 pub struct Repeat(pub char, pub usize);
@@ -137,9 +165,19 @@ pub fn write_empty_source_line(f: &mut fmt::Formatter<'_>, theme: &Theme, max_li
 
 
 /// Function writing the start of a source line.
-pub fn write_source_line_start(f: &mut fmt::Formatter<'_>, theme: &Theme, max_line_no_width: usize, scaffolding_char: char, l: &str) -> fmt::Result {
-    let scaffolding_style = &theme.scaffolding;
-    write!(f, "{:>max_line_no_width$} {} ", theme.header_line_number.apply_to(l), scaffolding_style.apply_to(scaffolding_char))
+pub fn write_source_line_start(
+    f: &mut fmt::Formatter<'_>,
+    theme: &Theme,
+    max_line_no_width: usize,
+    scaffolding: Scaffolding,
+    l: &str,
+) -> fmt::Result {
+    let scaffolding_style = match scaffolding {
+        Scaffolding::Normal | Scaffolding::Note => &theme.scaffolding,
+        Scaffolding::Replace => &theme.source_replace_new,
+        Scaffolding::Remove => &theme.source_replace_old,
+    };
+    write!(f, "{:>max_line_no_width$} {} ", theme.header_line_number.apply_to(l), scaffolding_style.apply_to(scaffolding))
 }
 
 

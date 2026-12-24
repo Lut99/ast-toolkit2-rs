@@ -11,7 +11,9 @@ use super::super::super::annots::Severity;
 use super::super::super::themes::Theme;
 use super::super::StyledWrite;
 pub use super::super::messages::{LineAnnot, MessageMain as Message};
-use super::common::{Repeat, write_break_line, write_empty_source_line, write_header_main, write_linewrapped, write_loc, write_source_line_start};
+use super::common::{
+    Repeat, Scaffolding, write_break_line, write_empty_source_line, write_header_main, write_linewrapped, write_loc, write_source_line_start,
+};
 use super::place::{Draw, place_annots};
 
 
@@ -157,7 +159,7 @@ impl<'s, 'd, 'f> MessageFormatter<'s, 'd, 'f> {
         // Do extra notes first, then the original notes
         for note in extra_notes.into_iter().chain(self.notes) {
             // Write the `=`
-            write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, '=', "")?;
+            write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, Scaffolding::Note, "")?;
             write!(self.f.f, "{}", self.f.theme.footer_note.apply_to("note: "))?;
             write_linewrapped(self.f.f, self.f.max_line_width, 6, &self.f.theme.footer_note_msg, self.max_line_no_width + 3 + 6, note)?;
             writeln!(self.f.f)?;
@@ -187,7 +189,7 @@ impl<'s, 'd, 'f> SnippetFormatter<'s, 'd, 'f> {
     /// # Errors
     /// This function fails if we failed to write to the internal writer.
     pub fn start_source_line(&mut self, l: &str) -> Result<SourceLineFormatter<'_, 'd, 'f>, fmt::Error> {
-        write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, '|', l)?;
+        write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, Scaffolding::Normal, l)?;
         Ok(SourceLineFormatter { f: self.f })
     }
 
@@ -282,7 +284,7 @@ impl<'s, 'd, 'f> AnnotLinesFormatter<'s, 'd, 'f> {
             if line.all_empty() {
                 continue;
             }
-            write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, '|', "")?;
+            write_source_line_start(self.f.f, self.f.theme, self.max_line_no_width, Scaffolding::Normal, "")?;
             let mut iter = line.draw.into_iter().peekable();
             while let Some(draw) = iter.next() {
                 match draw {
