@@ -323,13 +323,16 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
             col += 1;
         }
         // Write everything replaced
+        let mut newline_printed = false;
         for &b in repl {
             if b == b'\n' {
                 fline.finish()?;
                 line += 1;
                 fline = f.start_line(&line.to_string())?;
+                newline_printed = true;
             } else {
                 fline.write_highlighted(Severity::Suggestion, char::from_u32(b as u32).unwrap_or(char::REPLACEMENT_CHARACTER))?;
+                newline_printed = false;
             }
         }
         if range.1 > 0 {
@@ -338,8 +341,11 @@ impl<'s, 'r, R: BuildHasher> Utf8Renderer<'s, 'r, R> {
         // Write the aftermath
         for c in &mut iter {
             fline.write_base(c)?;
+            newline_printed = false;
         }
-        fline.finish()?;
+        if !newline_printed {
+            fline.finish()?;
+        }
 
         // Done
         Ok(())
