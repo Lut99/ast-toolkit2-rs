@@ -222,7 +222,7 @@ impl<'s, 'a, 'f> fmt::Write for PreReplaceLineFormatter<'s, 'a, 'f> {
 impl<'s, 'a, 'f> StyledWrite for PreReplaceLineFormatter<'s, 'a, 'f> {
     #[inline]
     fn write_highlighted(&mut self, _sev: Severity, target: impl fmt::Display) -> fmt::Result {
-        write!(self.f.f, "{}", self.f.theme.source_replace_new.apply_to(target))
+        write!(self.f.f, "{}", self.f.theme.source_replace_old.apply_to(target))
     }
 
     #[inline]
@@ -290,7 +290,7 @@ impl<'s, 'a, 'f> fmt::Write for AftReplaceLineFormatter<'s, 'a, 'f> {
 impl<'s, 'a, 'f> StyledWrite for AftReplaceLineFormatter<'s, 'a, 'f> {
     #[inline]
     fn write_highlighted(&mut self, _sev: Severity, target: impl fmt::Display) -> fmt::Result {
-        write!(self.f.f, "{}", self.f.theme.source_replace_old.apply_to(target))
+        write!(self.f.f, "{}", self.f.theme.source_replace_new.apply_to(target))
     }
 
     #[inline]
